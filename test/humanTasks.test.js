@@ -102,6 +102,8 @@ test("human task board lists tasks, exposes details and projects task summaries 
   assert.equal(first.status, 201);
   assert.equal(first.body.existing, false);
   assert.equal(first.body.task.title, "把这条消息转成任务");
+  assert.match(first.body.task.description, /把这条消息转成任务/);
+  assert.match(first.body.task.description, /来源消息：#协作频道:/);
   const second = await call(base, `/api/channels/${channel.id}/tasks/from-message`, {
     method: "POST", token: memberToken, body: { messageId: source.id },
   });
@@ -120,6 +122,78 @@ test("task title keeps the first 40 characters without splitting emoji", async (
   });
   assert.equal(response.status, 201);
   assert.equal(response.body.task.title, `${"😀".repeat(40)}…`);
+});
+
+test("status route rejects skipping acceptance and rewinding done (B-15)", async (t) => {
+  const { base, channel, memberToken, adminToken: token, agentA } = await setup(t);
+  const created = await createAgentTask(base, agentA, channel, "越级状态");
+  const number = created.body.tasks[0].taskNumber;
+
+  const jump = await call(base, `/api/channels/${channel.id}/tasks/${number}/status`, {
+    method: "POST", token, body: { status: "done" },
+  });
+  assert.equal(jump.status, 409);
+  assert.equal(jump.body.code, "invalid_task_transition");
+
+  await call(base, `/api/channels/${channel.id}/tasks/${number}/claim`, { method: "POST", token: memberToken });
+  await call(base, `/api/channels/${channel.id}/tasks/${number}/status`, {
+    method: "POST", token: memberToken, body: { status: "in_review" },
+  });
+  const selfDone = await call(base, `/api/channels/${channel.id}/tasks/${number}/status`, {
+    method: "POST", token: memberToken, body: { status: "done" },
+  });
+  assert.equal(selfDone.status, 409);
+  assert.equal(selfDone.body.code, "invalid_task_transition");
+
+  await call(base, `/api/channels/${channel.id}/tasks/${number}/review`, {
+    method: "POST", token, body: { decision: "accept" },
+  });
+  const rewind = await call(base, `/api/channels/${channel.id}/tasks/${number}/status`, {
+    method: "POST", token, body: { status: "in_progress" },
+  });
+  assert.equal(rewind.status, 409);
+  assert.equal(rewind.body.code, "invalid_task_transition");
+});
+
+test("deleting a task returns 200 and never broadcasts the deleted task (P0)", async (t) => {
+  const { app, base, channel, member, memberToken, adminToken: token, agentA } = await setup(t);
+  const changes = [];
+  const onChanged = (payload) => changes.push(payload);
+  app.hub.events.on("task.changed", onChanged);
+  t.after(() => app.hub.events.off("task.changed", onChanged));
+
+  const source = appendMessage(app.db, {
+    channelId: channel.id, senderId: member.humanId, senderType: "human", content: "待删除任务来源",
+  }).message;
+  const created = await call(base, `/api/channels/${channel.id}/tasks/from-message`, {
+    method: "POST", token: memberToken, body: { messageId: source.id },
+  });
+  const number = created.body.task.taskNumber;
+  // 创建本身会广播一次 task.changed；删除后不应再出现该任务的新事件。
+  const changesBeforeDelete = changes.length;
+  const deleted = await call(base, `/api/channels/${channel.id}/tasks/${number}`, {
+    method: "DELETE", token: memberToken,
+  });
+  assert.equal(deleted.status, 200);
+  assert.equal(deleted.body.ok, true);
+  assert.equal(changes.slice(changesBeforeDelete).some((payload) => payload.taskNumber === number), false);
+  const list = await call(base, `/api/channels/${channel.id}/tasks`, { token: memberToken });
+  assert.equal(list.body.tasks.some((task) => task.taskNumber === number), false);
+
+  // admin 可删任意状态（已验收的 done）。
+  const doneCreated = await createAgentTask(base, agentA, channel, "已验收后删除");
+  const doneNumber = doneCreated.body.tasks[0].taskNumber;
+  await call(base, `/api/channels/${channel.id}/tasks/${doneNumber}/claim`, { method: "POST", token: memberToken });
+  await call(base, `/api/channels/${channel.id}/tasks/${doneNumber}/status`, {
+    method: "POST", token: memberToken, body: { status: "in_review" },
+  });
+  await call(base, `/api/channels/${channel.id}/tasks/${doneNumber}/review`, {
+    method: "POST", token, body: { decision: "accept" },
+  });
+  const doneDeleted = await call(base, `/api/channels/${channel.id}/tasks/${doneNumber}`, {
+    method: "DELETE", token,
+  });
+  assert.equal(doneDeleted.status, 200);
 });
 
 test("review follows R1-R4 and writes receipts plus task.changed signals", async (t) => {

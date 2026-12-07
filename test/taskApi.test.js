@@ -293,12 +293,11 @@ test("an unclaimed task is claimed implicitly by the first status change", async
   const done = await call(base, "/internal/agent-api/tasks/update-status", {
     method: "POST", agent: worker, body: { channel: "#坦克大战", task_number: 1, status: "done" },
   });
-  assert.equal(done.status, 200);
+  assert.equal(done.status, 409);
+  assert.equal(done.body.code, "invalid_task_transition");
   const unfinished = await call(base, "/internal/agent-api/tasks?mine=true", { agent: worker });
-  assert.equal(unfinished.body.tasks.length, 0);
-  const all = await call(base, "/internal/agent-api/tasks?mine=true&status=all", { agent: worker });
-  assert.equal(all.body.tasks.length, 1);
-  assert.equal(all.body.tasks[0].status, "done");
+  assert.equal(unfinished.body.tasks.length, 1);
+  assert.equal(unfinished.body.tasks[0].status, "in_progress");
 });
 
 test("amend and history keep a complete, attributable audit trail", async (t) => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
+import { errorText } from '../errorText.js'
 import { useI18n } from '../i18n.jsx'
 import TaskBadge from './TaskBadge.jsx'
 import { taskStatusLabel } from '../taskStatus.js'
@@ -69,10 +70,10 @@ export default function TaskDetail({
       })
       .catch((reason) => {
         if (cancelled || id !== requestId.current) return
-        setState({ key: requestKey, task: null, events: [], error: reason.message })
+        setState({ key: requestKey, task: null, events: [], error: errorText(t, reason) })
       })
     return () => { cancelled = true }
-  }, [channelId, taskNumber, requestKey])
+  }, [channelId, taskNumber, requestKey, t])
 
   const loading = !state.key || (state.key !== requestKey && !state.error)
   const task = state.task
@@ -92,7 +93,7 @@ export default function TaskDetail({
       setText('')
       onChanged?.()
     } catch (reason) {
-      setFormError(reason.message)
+      setFormError(errorText(t, reason))
     } finally {
       setBusy(false)
     }

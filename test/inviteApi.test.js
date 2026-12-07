@@ -254,7 +254,7 @@ test("owner removes a human member, invalidating channel and thread access with 
     method: "DELETE", token, body: { reason: "handoff" },
   });
   assert.equal(self.status, 400);
-  assert.equal(self.body.code, "cannot_remove_self");
+  assert.equal(self.body.code, "owner_cannot_be_removed");
 
   const events = [];
   const onMembership = (payload) => events.push(payload);

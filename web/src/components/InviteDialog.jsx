@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api.js'
 import { copyText } from '../clipboard.js'
+import { errorText } from '../errorText.js'
 import { useI18n } from '../i18n.jsx'
 
 const EXPIRY_OPTIONS = [1, 3, 7, 14, 30]
@@ -30,11 +31,11 @@ export default function InviteDialog({ channel, onClose }) {
       setInvites(data.invites || [])
       setError('')
     } catch (reason) {
-      setError(reason.message)
+      setError(errorText(t, reason))
     } finally {
       setLoaded(true)
     }
-  }, [channel.id])
+  }, [channel.id, t])
 
   useEffect(() => { void load() }, [load])
 
@@ -54,7 +55,7 @@ export default function InviteDialog({ channel, onClose }) {
       setOneTime(false)
       await load()
     } catch (reason) {
-      setError(reason.code === 'rate_limited' ? t('Too many invites created this hour. Try again later.') : reason.message)
+      setError(reason.code === 'rate_limited' ? t('Too many invites created this hour. Try again later.') : errorText(t, reason))
     } finally {
       setBusy('')
     }
@@ -68,7 +69,7 @@ export default function InviteDialog({ channel, onClose }) {
       await api(`/api/channels/${encodeURIComponent(channel.id)}/invites/${encodeURIComponent(invite.id)}`, { method: 'DELETE' })
       await load()
     } catch (reason) {
-      setError(reason.message)
+      setError(errorText(t, reason))
     } finally {
       setBusy('')
     }
@@ -108,7 +109,11 @@ export default function InviteDialog({ channel, onClose }) {
             <div className="invite-options-row">
               <label htmlFor="invite-expiry">{t('Valid for')}</label>
               <select id="invite-expiry" value={expiresInDays} onChange={(event) => setExpiresInDays(Number(event.target.value))}>
-                {EXPIRY_OPTIONS.map((days) => <option key={days} value={days}>{t('{count} days', { count: days })}</option>)}
+                {EXPIRY_OPTIONS.map((days) => (
+                  <option key={days} value={days}>
+                    {t(days === 1 ? '{count} day' : '{count} days', { count: days })}
+                  </option>
+                ))}
               </select>
               <label className="invite-one-time">
                 <input type="checkbox" checked={oneTime} onChange={(event) => setOneTime(event.target.checked)} />

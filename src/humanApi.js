@@ -594,6 +594,7 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
 
   // 任务板失效信号：携带任务所属频道，前端据此刷新列表与详情。
   function emitTaskChanged(task, parentChannelId = null) {
+    if (!task) return;
     hub.events.emit("task.changed", {
       channelId: task.channel_id,
       parentChannelId,
@@ -990,8 +991,7 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
 
       if (!action && req.method === "DELETE") {
         deleteTask(db, { channel, taskNumber, actor });
-        const task = getTaskByNumber(db, channel.id, taskNumber);
-        emitTaskChanged(task, parentChannelId);
+        // 软删后任务已不可读（TASK_SELECT 过滤 deleted_at），不再广播 task.changed。
         json(res, 200, { ok: true, taskNumber });
         return true;
       }

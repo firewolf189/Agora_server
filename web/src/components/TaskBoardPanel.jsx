@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
+import { errorText } from '../errorText.js'
 import { useI18n } from '../i18n.jsx'
 import { taskStatusLabel } from '../taskStatus.js'
 import TaskBadge from './TaskBadge.jsx'
@@ -56,10 +57,10 @@ export default function TaskBoardPanel({
       })
       .catch((reason) => {
         if (cancelled || id !== requestId.current) return
-        setPage({ key: requestKey, tasks: [], stats: { inReview: 0, total: 0 }, error: reason.message })
+        setPage({ key: requestKey, tasks: [], stats: { inReview: 0, total: 0 }, error: errorText(t, reason) })
       })
     return () => { cancelled = true }
-  }, [channelId, status, requestKey])
+  }, [channelId, status, requestKey, t])
 
   if (selected) {
     return (

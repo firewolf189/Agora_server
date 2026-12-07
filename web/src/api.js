@@ -28,7 +28,11 @@ export async function api(path, options = {}) {
       error.code = 'network_timeout'
       throw error
     }
-    throw cause
+    // 浏览器原生网络错误是英文 TypeError（Failed to fetch），换成可本地化的错误码。
+    const error = new Error('Network request failed. Check your connection and retry.')
+    error.code = 'network_error'
+    error.cause = cause
+    throw error
   } finally {
     clearTimeout(timer)
   }

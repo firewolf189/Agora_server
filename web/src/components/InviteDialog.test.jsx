@@ -84,6 +84,32 @@ describe('InviteDialog', () => {
     await waitFor(() => expect(api.mock.calls.filter(([, options]) => !options?.method).length).toBe(2))
   })
 
+  it('renders the 1-day option without a plural suffix', async () => {
+    api.mockResolvedValue({ invites: [] })
+    renderDialog()
+    await screen.findByText('还没有邀请。')
+    const options = Array.from(screen.getByLabelText('有效期').options).map((option) => option.textContent)
+    expect(options[0]).toBe('1 天')
+    expect(options.join('')).not.toMatch(/days/)
+  })
+
+  it('localizes network failures instead of leaking "Failed to fetch"', async () => {
+    api.mockImplementation((path, options = {}) => {
+      if (options.method === 'POST') {
+        return Promise.reject(Object.assign(
+          new Error('Network request failed. Check your connection and retry.'),
+          { code: 'network_error' },
+        ))
+      }
+      return Promise.resolve({ invites: [] })
+    })
+    renderDialog()
+    await screen.findByText('还没有邀请。')
+    fireEvent.click(screen.getByText('生成邀请链接'))
+    expect(await screen.findByText('网络异常，请检查网络后重试。')).toBeInTheDocument()
+    expect(screen.queryByText(/Failed to fetch/)).toBeNull()
+  })
+
   it('shows a rate-limit hint when creating too many invites', async () => {
     api.mockImplementation((path, options = {}) => {
       if (options.method === 'POST') {

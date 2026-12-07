@@ -5,6 +5,14 @@ import { getMemberById } from "./members.js";
 import { appendMessage, getMessageById } from "./messages.js";
 
 export const TASK_STATUSES = ["todo", "in_progress", "in_review", "done", "closed"];
+// 执行流状态机：done 由验收进入、closed 由删除进入，二者不经 updateTaskStatus。
+const STATUS_TRANSITIONS = {
+  todo: ["todo", "in_progress", "in_review"],
+  in_progress: ["in_progress", "in_review"],
+  in_review: ["in_review", "in_progress"],
+  done: [],
+  closed: [],
+};
 const OPEN_STATUSES = new Set(["todo", "in_progress", "in_review"]);
 
 function taskError(statusCode, code, message) {
@@ -268,11 +276,20 @@ export function createTaskFromMessage(db, { channel, message, actor, title = nul
       ? getChannelById(db, message.channel_id)
       : channel;
     const thread = ensureTaskThread(db, anchorChannel, message);
+    // D-03：描述=全文+来源消息引用；来源被删时由消息投影 messageDeleted 标注。
+    const linkChannel = anchorChannel.kind === "thread"
+      ? getChannelById(db, anchorChannel.parent_channel_id) || anchorChannel
+      : anchorChannel;
+    const linkSuffix = anchorChannel.kind === "thread"
+      ? (message.root_message_id || anchorChannel.root_message_id || message.id)
+      : message.id;
+    const sourceRef = `#${linkChannel.name}:${String(linkSuffix).slice(0, 8)}`;
+    const sourceDescription = `${String(message.content ?? "").trim()}\n\n来源消息：${sourceRef}`.trim();
     const task = insertTask(db, {
       channel: anchorChannel,
       message,
       title: title || preview(message.content, 40) || "(untitled task)",
-      description,
+      description: description ?? sourceDescription,
       actor,
       assignee: null,
     });
@@ -445,6 +462,11 @@ export function updateTaskStatus(db, { channel, taskNumber, status, comment = nu
   }
   const task = requireTask(db, channel.id, taskNumber);
   if (task.is_legacy) taskError(409, "legacy_task_read_only", "legacy tasks are read-only");
+  // B-15：只允许执行流内的相邻流转；done 只能经验收进入，done/closed 不可由此接口改出。
+  const allowed = STATUS_TRANSITIONS[task.status] || [];
+  if (!allowed.includes(status)) {
+    taskError(409, "invalid_task_transition", `cannot move a ${task.status} task to ${status}`);
+  }
   if (task.claimed_by_id && task.claimed_by_id !== actor.id && status !== "closed") {
     const conflict = claimConflict(db, task);
     const error = new Error("another actor holds the implementation lock for this task");

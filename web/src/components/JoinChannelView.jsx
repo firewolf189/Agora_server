@@ -59,6 +59,7 @@ export default function JoinChannelView({ token, onDone }) {
       invite_exhausted: t('This invite link has been used up.'),
       channel_not_found: t('The channel no longer exists.'),
       invalid_channel_kind: t('This channel cannot be joined by invite.'),
+      network_error: t('Network request failed. Check your connection and retry.'),
     }
     return (
       <div className="app-shell join-shell">

@@ -316,6 +316,10 @@ export function createInviteApi({ db, hub, publicUrl }) {
       if (!account) return false;
       const channel = requireInviteChannel(memberDeleteMatch[1]);
       requireManager(req, channel, humanId);
+      // L-05：频道当前 owner 不可被移除（v1 不做 admin 强删与 owner 转移）。
+      if (account.member_id === channel.owner_id) {
+        throw apiError(400, "owner_cannot_be_removed", "the channel owner cannot be removed");
+      }
       if (account.member_id === humanId) {
         throw apiError(400, "cannot_remove_self", "use leave to exit the channel");
       }
