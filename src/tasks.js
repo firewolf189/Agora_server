@@ -16,7 +16,8 @@ function taskError(statusCode, code, message) {
 
 function preview(content, limit = 80) {
   const text = String(content ?? "").replace(/\s+/g, " ").trim();
-  return text.length > limit ? `${text.slice(0, limit)}…` : text;
+  const chars = Array.from(text);
+  return chars.length > limit ? `${chars.slice(0, limit).join("")}…` : text;
 }
 
 export function actorFromMember(member, extra = {}) {
@@ -270,7 +271,7 @@ export function createTaskFromMessage(db, { channel, message, actor, title = nul
     const task = insertTask(db, {
       channel: anchorChannel,
       message,
-      title: title || preview(message.content) || "(untitled task)",
+      title: title || preview(message.content, 40) || "(untitled task)",
       description,
       actor,
       assignee: null,

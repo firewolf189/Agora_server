@@ -110,6 +110,18 @@ test("human task board lists tasks, exposes details and projects task summaries 
   assert.equal(second.body.task.taskNumber, first.body.task.taskNumber);
 });
 
+test("task title keeps the first 40 characters without splitting emoji", async (t) => {
+  const { app, base, channel, member, memberToken } = await setup(t);
+  const source = appendMessage(app.db, {
+    channelId: channel.id, senderId: member.humanId, senderType: "human", content: "😀".repeat(45),
+  }).message;
+  const response = await call(base, `/api/channels/${channel.id}/tasks/from-message`, {
+    method: "POST", token: memberToken, body: { messageId: source.id },
+  });
+  assert.equal(response.status, 201);
+  assert.equal(response.body.task.title, `${"😀".repeat(40)}…`);
+});
+
 test("review follows R1-R4 and writes receipts plus task.changed signals", async (t) => {
   const { app, base, channel, memberToken, outsiderToken, adminToken: token, agentA, agentB } = await setup(t);
   const changes = [];
