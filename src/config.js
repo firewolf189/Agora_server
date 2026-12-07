@@ -88,6 +88,10 @@ export const config = {
   // 回连）里的端口。反代部署（如 nginx 80 转发到本机 8787）时设 PUBLIC_PORT=80，
   // 客户端即经域名:80 回连；未设置时回落 PORT，与旧行为逐字节一致。
   publicPort: numberEnv("PUBLIC_PORT", numberEnv("PORT", 8787)),
+  // 反代启用 HTTPS 时下发地址必须直接是 https（安装脚本 curl|bash 的首跳不能明文）。
+  publicScheme: (process.env.PUBLIC_SCHEME || "http").trim().toLowerCase() === "https" ? "https" : "http",
+  // 整串覆盖（如 https://ai-town.cn），优先于 host/port/scheme 组合。
+  publicBaseUrl: (process.env.PUBLIC_BASE_URL || "").trim().replace(/\/+$/, ""),
   serverId: process.env.SERVER_ID || "11111111-1111-1111-1111-111111111111",
   serverSlug: process.env.SERVER_SLUG || "demo",
   serverMachineId: process.env.SERVER_MACHINE_ID || "22222222-2222-2222-2222-222222222222",
@@ -170,8 +174,10 @@ export function famEnabled() {
 }
 
 export function baseUrl() {
-  // HTTP 默认端口（80）省略不写：下发给用户的 URL（install/attach 命令、shim
-  // serverUrl）更干净；客户端 new URL() 会自动补 80，连接行为逐字节等价。
-  const port = config.publicPort === 80 ? "" : `:${config.publicPort}`;
-  return `http://${config.host}${port}`;
+  // HTTP 默认端口（80）/HTTPS 默认端口（443）省略不写：下发给用户的 URL（install/attach
+  // 命令、shim serverUrl）更干净；客户端 new URL() 会自动补默认端口。
+  if (config.publicBaseUrl) return config.publicBaseUrl;
+  const defaultPort = config.publicScheme === "https" ? 443 : 80;
+  const port = config.publicPort === defaultPort ? "" : `:${config.publicPort}`;
+  return `${config.publicScheme}://${config.host}${port}`;
 }
