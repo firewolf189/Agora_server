@@ -58,6 +58,18 @@ CREATE TABLE IF NOT EXISTS session (
 );
 CREATE INDEX IF NOT EXISTS idx_session_account ON session(account_id);
 
+-- 账号安全兜底：人工重置等管理操作的审计留痕（操作人/动作/目标/原因）。
+CREATE TABLE IF NOT EXISTS admin_audit (
+  id         TEXT PRIMARY KEY,
+  actor      TEXT NOT NULL,
+  action     TEXT NOT NULL,
+  target     TEXT NOT NULL,
+  target_ref TEXT,
+  reason     TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_target ON admin_audit(target);
+
 CREATE TABLE computer (
   id                TEXT PRIMARY KEY,
   server_id         TEXT NOT NULL,

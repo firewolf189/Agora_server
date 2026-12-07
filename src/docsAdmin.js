@@ -16,6 +16,8 @@ export const DOC_SEED = [
   { name: "Agent生成文档群聊附件分享第一期设计", kind: "功能设计", desc: "Agent 产物以附件形式分享到群聊的端到端链路。" },
   { name: "定时任务ReminderWeb管理设计", kind: "功能设计", desc: "定时任务的 Web 管理面：创建、暂停、触发与回执。" },
   { name: "多用户登录升级方案", kind: "部署与账号", desc: "多用户账号体系、登录会话与权限边界。" },
+  { name: "隐私政策", kind: "合规与条款", desc: "个人信息收集范围、使用目的、存储与用户权利。" },
+  { name: "服务条款", kind: "合规与条款", desc: "账号规范、使用约定、责任边界与争议解决。" },
 ];
 
 const ITEM_RE = /^\/api\/admin\/docs\/([A-Za-z0-9_-]+)$/;

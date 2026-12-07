@@ -46,7 +46,7 @@ test("first access seeds the whitelist as published docs with source files", asy
   const { base, admin, docsSourceDir } = await setup(t);
   const list = await request(base, "/api/admin/docs", { token: admin });
   assert.equal(list.status, 200);
-  assert.equal(list.body.docs.length, 6);
+  assert.equal(list.body.docs.length, 8);
   assert.ok(list.body.docs.every((d) => d.published === true));
   assert.ok(list.body.kinds.includes("使用指南"));
   assert.ok(fs.existsSync(path.join(docsSourceDir, "manifest.json")));
@@ -108,7 +108,7 @@ test("create stays a draft until published; publish/unpublish drive the static s
   assert.ok(fs.existsSync(path.join(docsPublicDir, "index.html")));
   // 种子 6 篇 + 新发布 1 篇。
   const htmlCount = fs.readdirSync(docsPublicDir).filter((f) => f.endsWith(".html") && f !== "index.html").length;
-  assert.equal(htmlCount, 7);
+  assert.equal(htmlCount, 9);
 
   const unpublished = await request(base, `/api/admin/docs/${doc.id}`, {
     method: "PATCH", token: admin, body: { published: false },
@@ -217,5 +217,5 @@ test("name validation rejects path characters and duplicates; rebuild reports co
   const rebuilt = await request(base, "/api/admin/docs/rebuild", { method: "POST", token: admin });
   assert.equal(rebuilt.status, 200);
   assert.equal(rebuilt.body.ok, true);
-  assert.equal(rebuilt.body.count, 6);
+  assert.equal(rebuilt.body.count, 8);
 });

@@ -725,6 +725,34 @@ export function migrate(db) {
       version = 19;
     } catch (error) { db.exec("ROLLBACK"); throw error; }
   }
+
+  if (version < 20) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      // 账号安全兜底：人工重置审计表（操作人/动作/目标/原因）。
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS admin_audit (
+          id         TEXT PRIMARY KEY,
+          actor      TEXT NOT NULL,
+          action     TEXT NOT NULL,
+          target     TEXT NOT NULL,
+          target_ref TEXT,
+          reason     TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_admin_audit_target ON admin_audit(target);
+      `);
+      // 运营看板聚合索引（均为 IF NOT EXISTS，旧库安全重入）。
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_account_role_created ON account(role, created_at);
+        CREATE INDEX IF NOT EXISTS idx_message_type_created ON message(sender_type, created_at);
+        CREATE INDEX IF NOT EXISTS idx_computer_owner ON computer(owner_id);
+      `);
+      db.exec("PRAGMA user_version = 20");
+      db.exec("COMMIT");
+      version = 20;
+    } catch (error) { db.exec("ROLLBACK"); throw error; }
+  }
 }
 
 export function normalizeMentionKey(value) {

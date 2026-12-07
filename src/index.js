@@ -16,6 +16,7 @@ import { createCtlApi } from "./ctlApi.js";
 import { createDaemonHub } from "./daemonHub.js";
 import { createDebugApi } from "./debugApi.js";
 import { createDocsAdminApi } from "./docsAdmin.js";
+import { createMetricsApi } from "./metricsApi.js";
 import { createCloudAgentRunner } from "./cloudAgentRunner.js";
 import { createFamRunner } from "./famAgent.js";
 import { createShimInstaller } from "./cloudCliShim.js";
@@ -147,6 +148,8 @@ export function createApp({
       receiveUpload: (req) => attachmentStorage.receive(req),
       discardUpload: (file) => attachmentStorage.discard(file),
     }),
+    // 运营看板（/api/admin/metrics*，仅 admin）：须先于 humanApi。
+    createMetricsApi({ db }),
     humanApi,
     createCtlApi({ db, hub, fanout }),
   ];

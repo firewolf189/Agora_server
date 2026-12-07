@@ -199,6 +199,13 @@ test("changing the password keeps the current session and revokes the others", a
   });
   assert.equal(wrongCurrent.status, 401);
 
+  const weakNew = await request(base, "/api/auth/password", {
+    method: "POST", body: { currentPassword: "password123", newPassword: "short" },
+    token: registered.body.token,
+  });
+  assert.equal(weakNew.status, 400);
+  assert.equal(weakNew.body.code, "weak_password");
+
   const changed = await request(base, "/api/auth/password", {
     method: "POST", body: { currentPassword: "password123", newPassword: "new-password-1" },
     token: registered.body.token,

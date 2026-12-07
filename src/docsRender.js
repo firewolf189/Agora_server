@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
 // 已知分类（侧边栏/索引页的展示顺序）；之外的自定义分类按出现顺序追加。
-export const DOC_KINDS = ["使用指南", "机制设计", "功能设计", "部署与账号"];
+export const DOC_KINDS = ["使用指南", "机制设计", "功能设计", "部署与账号", "合规与条款"];
 
 // micromark 是 ESM-only：优先用服务端自身依赖，回落 web/node_modules
 // （react-markdown 的底层，本地开发时服务端可能未装）。
@@ -146,7 +146,7 @@ function pageShell({ title, body, docs, current = null, crumb = "" }) {
   <aside>${sidebar}</aside>
   <article>${crumb}${body}</article>
 </div>
-<footer><div class="nav"><span>Agora · 自托管多 Agent 协作平台</span><span><a href="/">返回首页</a></span></div></footer>
+<footer><div class="nav"><span>Agora · 自托管多 Agent 协作平台</span><span><a href="/docs/隐私政策.html">隐私政策</a> · <a href="/docs/服务条款.html">服务条款</a> · <a href="/">返回首页</a></span></div></footer>
 </body>
 </html>`;
 }

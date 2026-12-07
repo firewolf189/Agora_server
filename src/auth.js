@@ -8,6 +8,7 @@ import { getMemberById, getMemberByName, upsertMember } from "./members.js";
 import { getClientIp } from "./requestIp.js";
 import { lookupCountry } from "./geoip.js";
 import { buildSignupFields } from "./attribution.js";
+import { resetAccountPassword } from "./accountReset.js";
 
 // ---- 密码与会话凭证 -------------------------------------------------------
 
@@ -429,6 +430,26 @@ export function createAuthApi({ db }) {
       }
       const body = parseJson(rawBody);
       json(res, 200, { user: adminUpdateUser(db, decodeURIComponent(userMatch[1]), body || {}) });
+      return true;
+    }
+
+    const resetMatch = path.match(/^\/api\/admin\/accounts\/([^/]+)\/reset-password$/);
+    if (resetMatch && req.method === "POST") {
+      if (req.ctx.role !== "admin") {
+        json(res, 403, { code: "admin_required" });
+        return true;
+      }
+      const body = parseJson(rawBody);
+      try {
+        const reset = resetAccountPassword(db, {
+          accountId: decodeURIComponent(resetMatch[1]),
+          actor: req.ctx.username,
+          reason: body?.reason,
+        });
+        json(res, 200, { ok: true, account: reset.account, temporaryPassword: reset.tempPassword });
+      } catch (error) {
+        json(res, error.statusCode || 400, { code: error.code || "reset_failed", message: error.message });
+      }
       return true;
     }
 

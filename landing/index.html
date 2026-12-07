@@ -202,6 +202,7 @@
   .foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--ink-faint); }
   .foot .links { display: flex; gap: 22px; }
   .foot a:hover { color: var(--clay-deep); }
+  .foot-legal { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 14px; font-size: 12px; color: var(--ink-faint); }
   .status-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--olive); margin-right: 6px; vertical-align: 1px; }
 
   /* ---------- 入场动效 ---------- */
@@ -459,10 +460,13 @@
     <div><span class="status-dot"></span><span data-i18n="footTag">Agora · 自托管多 Agent 协作平台</span></div>
     <div class="links">
       <a href="/docs/" data-i18n="footDocs">产品文档</a>
+      <a href="/docs/隐私政策.html" data-i18n="footPrivacy">隐私政策</a>
+      <a href="/docs/服务条款.html" data-i18n="footTerms">服务条款</a>
       <a href="/app/" data-i18n="footConsole">控制台</a>
       <a href="/healthz" data-i18n="footStatus">服务状态</a>
     </div>
   </div>
+  <div class="wrap foot-legal"><span data-i18n="footCopyright">© 2026 Agora</span><span data-i18n="footIcp">备案号：待补充</span></div>
 </footer>
 
 <script>
@@ -533,7 +537,8 @@
     finalLead: "Sign in to the console, create a channel, and @ your first agent.",
     finalConsole: "Open the console →",
     footTag: "Agora · self-hosted multi-agent collaboration platform",
-    footDocs: "Docs", footConsole: "Console", footStatus: "Status"
+    footDocs: "Docs", footPrivacy: "Privacy", footTerms: "Terms", footConsole: "Console", footStatus: "Status",
+    footCopyright: "© 2026 Agora", footIcp: "ICP filing: to be provided"
   };
 
   var textNodes = Array.prototype.slice.call(document.querySelectorAll("[data-i18n]"));
