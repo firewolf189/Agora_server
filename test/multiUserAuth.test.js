@@ -35,7 +35,7 @@ async function request(base, path, { method = "GET", body, token = null } = {}) 
 function register(base, email, extra = {}) {
   return request(base, "/api/auth/register", {
     method: "POST",
-    body: { email, password: "password123", displayName: email.split("@")[0], ...extra },
+    body: { email, password: "password123", displayName: email.split("@")[0], acceptedTerms: true, ...extra },
   });
 }
 
@@ -70,7 +70,7 @@ test("registration validates email format, password strength, and duplicates", a
   assert.equal(invalid.body.code, "invalid_email");
 
   const weak = await request(base, "/api/auth/register", {
-    method: "POST", body: { email: "weak@example.com", password: "short" },
+    method: "POST", body: { email: "weak@example.com", password: "short", acceptedTerms: true },
   });
   assert.equal(weak.status, 400);
   assert.equal(weak.body.code, "weak_password");
@@ -80,6 +80,24 @@ test("registration validates email format, password strength, and duplicates", a
   const duplicate = await register(base, "DUP@example.com");
   assert.equal(duplicate.status, 409);
   assert.equal(duplicate.body.code, "email_taken");
+});
+
+test("registration requires explicit terms acceptance", async (t) => {
+  const { base } = await setup(t);
+  const missing = await request(base, "/api/auth/register", {
+    method: "POST", body: { email: "no-terms@example.com", password: "password123" },
+  });
+  assert.equal(missing.status, 400);
+  assert.equal(missing.body.code, "terms_required");
+
+  const refused = await request(base, "/api/auth/register", {
+    method: "POST", body: { email: "no-terms@example.com", password: "password123", acceptedTerms: false },
+  });
+  assert.equal(refused.status, 400);
+  assert.equal(refused.body.code, "terms_required");
+
+  const accepted = await register(base, "no-terms@example.com");
+  assert.equal(accepted.status, 201);
 });
 
 test("login issues a session, wrong passwords fail, logout revokes the token", async (t) => {

@@ -32,7 +32,7 @@ async function setup(t) {
 
   async function tenant(email, displayName, machineName) {
     const registered = await request(base, "/api/auth/register", {
-      method: "POST", body: { email, password: "password123", displayName },
+      method: "POST", body: { email, password: "password123", displayName, acceptedTerms: true },
     });
     assert.equal(registered.status, 201);
     const token = registered.body.token;

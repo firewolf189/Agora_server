@@ -31,7 +31,7 @@ async function setup(t) {
 
   async function register(email) {
     const registered = await request(base, "/api/auth/register", {
-      method: "POST", body: { email, password: "password123", displayName: email.split("@")[0] },
+      method: "POST", body: { email, password: "password123", displayName: email.split("@")[0], acceptedTerms: true },
     });
     assert.equal(registered.status, 201);
     return { token: registered.body.token, humanId: registered.body.user.id };

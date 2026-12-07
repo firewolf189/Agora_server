@@ -192,7 +192,7 @@ test("debug operations endpoint is admin-only and reports pending operations and
 
   const registered = await request(base, "/api/auth/register", {
     method: "POST",
-    body: { email: "member@debug.test", password: "password123", displayName: "Member" },
+    body: { email: "member@debug.test", password: "password123", displayName: "Member", acceptedTerms: true },
     token: null,
   });
   assert.equal(registered.status, 201);

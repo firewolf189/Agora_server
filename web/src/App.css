@@ -1577,6 +1577,16 @@ body.resizing-panel iframe {
   background: var(--accent-soft);
 }
 
+.ai-badge {
+  padding: 1px 6px;
+  border: 1px solid var(--accent, #2563eb);
+  border-radius: 999px;
+  color: var(--accent, #2563eb);
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
 .message-meta time,
 .sequence {
   color: var(--text-faint);
@@ -4584,8 +4594,44 @@ button.upgrade-alert.upgrade-action:disabled {
   margin-top: 8px;
 }
 
+.auth-consent {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.auth-consent input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  padding: 0;
+}
+
+.auth-consent a,
+.auth-legal-links a {
+  color: var(--accent, #2563eb);
+  text-decoration: none;
+}
+
+.auth-consent a:hover,
+.auth-legal-links a:hover {
+  text-decoration: underline;
+}
+
+.auth-legal-links {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
 .auth-footer {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   margin-top: 16px;

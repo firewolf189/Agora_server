@@ -92,7 +92,7 @@ test("release sync API 门禁：未登录 401，member 403", async (t) => {
   const registered = await fetch(`${base}/api/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "member@example.com", password: "password123", displayName: "M" }),
+    body: JSON.stringify({ email: "member@example.com", password: "password123", displayName: "M", acceptedTerms: true }),
   });
   assert.equal(registered.status, 201);
   const memberAuth = { Authorization: `Bearer ${(await registered.json()).token}` };

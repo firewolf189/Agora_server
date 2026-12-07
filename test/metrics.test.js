@@ -30,7 +30,7 @@ function register(base, email) {
   return fetch(`${base}/api/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password: "password123", displayName: email.split("@")[0] }),
+    body: JSON.stringify({ email, password: "password123", displayName: email.split("@")[0], acceptedTerms: true }),
   }).then((response) => response.json());
 }
 

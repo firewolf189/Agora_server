@@ -65,7 +65,7 @@ test("docs admin endpoints require an admin session", async (t) => {
 
   const registered = await request(base, "/api/auth/register", {
     method: "POST",
-    body: { email: "member@example.com", password: "password123", displayName: "Member" },
+    body: { email: "member@example.com", password: "password123", displayName: "Member", acceptedTerms: true },
   });
   assert.equal(registered.status, 201);
   const member = registered.body.token;
@@ -160,7 +160,7 @@ test("image upload publishes assets and markdown img renders on the docs site", 
 
   const registered = await request(base, "/api/auth/register", {
     method: "POST",
-    body: { email: "member2@example.com", password: "password123", displayName: "Member2" },
+    body: { email: "member2@example.com", password: "password123", displayName: "Member2", acceptedTerms: true },
   });
   const forbidden = await uploadImage(base, registered.body.token);
   assert.equal(forbidden.status, 403);

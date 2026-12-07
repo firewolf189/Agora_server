@@ -42,6 +42,7 @@ export default function UserMenu({ user, onLogout, onOpenSettings, onOpenOnboard
             <button type="button" role="menuitem" onClick={() => { setOpen(false); onOpenOnboarding?.() }}>{t('Getting started')}</button>
             <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog('devices') }}>{t('Device approvals')}</button>
             <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog('password') }}>{t('Change password')}</button>
+            <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog('data') }}>{t('Account and data')}</button>
             {/* 窄屏顶栏放不下独立语言下拉，语言切换收进账号菜单（CSS 控制显隐）。 */}
             <button type="button" role="menuitem" className="user-menu-language"
               onClick={() => setLanguage(language === 'zh-CN' ? 'en' : 'zh-CN')}>
@@ -53,6 +54,28 @@ export default function UserMenu({ user, onLogout, onOpenSettings, onOpenOnboard
       )}
       {dialog === 'password' && <ChangePasswordDialog onClose={() => setDialog(null)} />}
       {dialog === 'devices' && <DeviceApprovalsDialog onClose={() => setDialog(null)} />}
+      {dialog === 'data' && <AccountDataDialog onClose={() => setDialog(null)} />}
+    </div>
+  )
+}
+
+function AccountDataDialog({ onClose }) {
+  const { t } = useI18n()
+  return (
+    <div className="dialog-backdrop">
+      <section className="resource-dialog" role="dialog" aria-modal="true" aria-labelledby="account-data-title">
+        <header className="dialog-header">
+          <div><h2 id="account-data-title">{t('Account and data')}</h2></div>
+          <button type="button" className="close-panel" onClick={onClose} aria-label={t('Close')}>×</button>
+        </header>
+        <div className="resource-form">
+          <p>{t('To access, correct, or delete your personal data, contact the operator.')}</p>
+          <p>
+            <a href="/docs/隐私政策.html" target="_blank" rel="noopener noreferrer">{t('Privacy Policy')}</a>
+          </p>
+          <div className="dialog-actions"><button type="button" className="primary-action" onClick={onClose}>{t('Done')}</button></div>
+        </div>
+      </section>
     </div>
   )
 }

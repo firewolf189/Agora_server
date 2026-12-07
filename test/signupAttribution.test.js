@@ -33,7 +33,7 @@ async function register(base, email, attribution, headers = {}) {
   const response = await fetch(`${base}/api/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify({ email, password: "password123", displayName: "U", attribution }),
+    body: JSON.stringify({ email, password: "password123", displayName: "U", acceptedTerms: true, attribution }),
   });
   const text = await response.text();
   return { status: response.status, body: text ? JSON.parse(text) : null };
@@ -188,7 +188,7 @@ test("注册归因：XFF 取真实 IP、邀请码、referrer 白名单、direct�
   const forged = await fetch(`${base}/api/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "forged@example.com", password: "password123", utm_source: "evil" }),
+    body: JSON.stringify({ email: "forged@example.com", password: "password123", acceptedTerms: true, utm_source: "evil" }),
   });
   assert.equal(forged.status, 201);
   const forgedRow = accountRow(app, "forged@example.com");

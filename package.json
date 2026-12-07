@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "DB_PATH=${DB_PATH:-data/s2-regression-v4-restored.sqlite} node --env-file-if-exists=router.env --watch src/index.js",
     "start": "DB_PATH=${DB_PATH:-data/s2-regression-v4-restored.sqlite} node --env-file-if-exists=router.env src/index.js",
-    "test": "node --test test/*.test.js",
+    "test": "SIGNUP_RATE_PER_MINUTE=1000 SIGNUP_DAILY_LIMIT=100000 node --test test/*.test.js",
     "check": "node --check src/index.js",
     "build": "test -d web/dist || (cd web && npm ci --no-audit --no-fund && npm run build)"
   },

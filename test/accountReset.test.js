@@ -41,7 +41,7 @@ async function request(base, path, { method = "GET", body, token = null } = {}) 
 function register(base, email) {
   return request(base, "/api/auth/register", {
     method: "POST",
-    body: { email, password: "password123", displayName: email.split("@")[0] },
+    body: { email, password: "password123", displayName: email.split("@")[0], acceptedTerms: true },
   });
 }
 

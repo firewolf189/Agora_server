@@ -146,7 +146,7 @@ function pageShell({ title, body, docs, current = null, crumb = "" }) {
   <aside>${sidebar}</aside>
   <article>${crumb}${body}</article>
 </div>
-<footer><div class="nav"><span>Agora · 自托管多 Agent 协作平台</span><span><a href="/docs/隐私政策.html">隐私政策</a> · <a href="/docs/服务条款.html">服务条款</a> · <a href="/">返回首页</a></span></div></footer>
+<footer><div class="nav"><span>Agora · 自托管多 Agent 协作平台</span><span>© 2026 Agora · <a href="/docs/隐私政策.html">隐私政策</a> · <a href="/docs/服务条款.html">服务条款</a> · <a href="/">返回首页</a></span></div></footer>
 </body>
 </html>`;
 }

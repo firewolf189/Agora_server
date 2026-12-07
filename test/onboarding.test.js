@@ -24,7 +24,7 @@ async function newUser(base, ip = "127.0.0.1") {
   const response = await fetch(`${base}/api/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Forwarded-For": ip },
-    body: JSON.stringify({ email, password: "password123", displayName: `用户${accountSeq}` }),
+    body: JSON.stringify({ email, password: "password123", displayName: `用户${accountSeq}`, acceptedTerms: true }),
   });
   const body = await response.json();
   assert.equal(response.status, 201, JSON.stringify(body));

@@ -314,7 +314,7 @@ export function adminUpdateUser(db, accountId, patch) {
 
 // ---- HTTP 端点 -------------------------------------------------------------
 
-// 轻量限速：注册/登录按 IP 每分钟 30 次（内网自助注册防滥用）。
+// 轻量限速：登录按 IP 每分钟 30 次；注册用更严的独立阈值（公网防灌水）。
 // key 用 getClientIp：反代下不能再按 127.0.0.1 计数，否则全站共用一个桶。
 const rateBuckets = new Map();
 function rateLimited(req, limit = 30) {
@@ -325,6 +325,22 @@ function rateLimited(req, limit = 30) {
   rateBuckets.set(key, count);
   if (rateBuckets.size > 10_000) rateBuckets.clear();
   return count > limit;
+}
+
+// 单 IP 滚动 24h 成功注册计数：内存态，重启清零；只记成功注册，拦截尝试不计入。
+const DAILY_WINDOW_MS = 24 * 3600 * 1000;
+const dailySignups = new Map();
+function signupQuotaExceeded(ip, limit) {
+  const cutoff = Date.now() - DAILY_WINDOW_MS;
+  const stamps = (dailySignups.get(ip) || []).filter((stamp) => stamp > cutoff);
+  dailySignups.set(ip, stamps);
+  if (dailySignups.size > 10_000) dailySignups.clear();
+  return stamps.length >= limit;
+}
+function recordSignup(ip) {
+  const stamps = dailySignups.get(ip) || [];
+  stamps.push(Date.now());
+  dailySignups.set(ip, stamps);
 }
 
 function publicUser(session) {
@@ -344,18 +360,27 @@ export function createAuthApi({ db }) {
     const path = url.pathname;
 
     if (path === "/api/auth/register" && req.method === "POST") {
-      if (rateLimited(req)) {
+      const clientIp = getClientIp(req);
+      if (rateLimited(req, config.signupRatePerMinute)) {
         json(res, 429, { code: "rate_limited", message: "请求过于频繁，请稍后再试" });
         return true;
       }
+      if (signupQuotaExceeded(clientIp, config.signupDailyLimit)) {
+        json(res, 429, { code: "signup_limit_reached", message: "该网络今日注册次数已达上限，请明天再试" });
+        return true;
+      }
       const body = parseJson(rawBody) || {};
-      const clientIp = getClientIp(req);
+      if (body.acceptedTerms !== true) {
+        json(res, 400, { code: "terms_required", message: "请先阅读并同意《服务条款》和《隐私政策》" });
+        return true;
+      }
       const signup = buildSignupFields(body.attribution, {
         ip: clientIp,
         country: await lookupCountry(clientIp),
         salt: config.signupIpSalt,
       });
       const result = registerUser(db, { ...body, signup });
+      recordSignup(clientIp);
       json(res, 201, { token: result.token, expiresAt: result.expiresAt, user: publicUser(result) });
       return true;
     }
