@@ -31,6 +31,7 @@ import { createReleaseSyncApi } from "./releaseSyncApi.js";
 import { CLI_HUB_BASE_URL } from "./releaseSync.js";
 import { createReminderManagementApi } from "./reminderManagementApi.js";
 import { createReminderScheduler } from "./reminderScheduler.js";
+import { scheduleRetentionSweep } from "./retention.js";
 import { createTaskApi } from "./taskApi.js";
 
 export function createApp({
@@ -303,6 +304,7 @@ if (isMain) {
   // demonstrably answered in the same channel afterwards.
   const reconciled = app.hub.reconcileInbox();
   if (reconciled) console.log(`Inbox reconciled: ${reconciled} already-answered deliveries settled`);
+  scheduleRetentionSweep(app.db);
   console.log(`Agora self-hosted server listening on ${baseUrl()}`);
   console.log(`Channel: #ALL; fan-out: ${config.fanoutMode}; router: ${config.routerMode}`);
   const shutdown = async () => {
