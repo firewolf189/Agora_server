@@ -110,11 +110,16 @@ function ensureSeedAccount(id, username, memberId, createdAt, sample) {
 
 function ensureComputer(memberId, name, createdAt) {
   const existing = db.prepare("SELECT id FROM computer WHERE owner_id=?").get(memberId);
-  if (existing) return;
+  if (existing) {
+    db.prepare("UPDATE computer SET api_key_hash=COALESCE(api_key_hash, ?) WHERE id=?")
+      .run(`seed-${existing.id}`, existing.id);
+    return;
+  }
+  const id = crypto.randomUUID();
   db.prepare(
-    `INSERT INTO computer (id, server_id, owner_id, name, display_name, ready_at, created_at, last_seen_at)
-     VALUES (?,?,?,?,?,?,?,?)`,
-  ).run(crypto.randomUUID(), config.serverId, memberId, name, name, createdAt, createdAt, createdAt);
+    `INSERT INTO computer (id, server_id, owner_id, name, display_name, api_key_hash, ready_at, created_at, last_seen_at)
+     VALUES (?,?,?,?,?,?,?,?,?)`,
+  ).run(id, config.serverId, memberId, name, name, `seed-${id}`, createdAt, createdAt, createdAt);
 }
 
 function ensureActivationMessage(memberId) {

@@ -47,9 +47,11 @@ export function computeMetrics(db, weekParam) {
       "WHERE role='member' AND created_at>=? AND created_at<? ORDER BY created_at",
   ).all(startIso, endIso);
   const ids = registrations.map((row) => row.id);
+  // 有效注册 = 绑定过至少 1 台计算机：pending（仅建机未安装）不算，以 api_key_hash 为绑定凭据。
   const effective = chunked(
     db, ids,
-    "SELECT DISTINCT a.id AS id FROM account a JOIN computer c ON c.owner_id=a.member_id WHERE a.id IN (%IDS%)",
+    "SELECT DISTINCT a.id AS id FROM account a JOIN computer c ON c.owner_id=a.member_id " +
+      "AND c.api_key_hash IS NOT NULL WHERE a.id IN (%IDS%)",
   );
   const activated = chunked(
     db, ids,

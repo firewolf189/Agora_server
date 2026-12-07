@@ -34,10 +34,10 @@ function register(base, email) {
   }).then((response) => response.json());
 }
 
-function insertComputer(app, id, ownerId) {
+function insertComputer(app, id, ownerId, { bound = true } = {}) {
   app.db.prepare(
-    "INSERT INTO computer (id, server_id, owner_id, name) VALUES (?, 's1', ?, ?)",
-  ).run(id, ownerId, id);
+    "INSERT INTO computer (id, server_id, owner_id, name, api_key_hash) VALUES (?, 's1', ?, ?, ?)",
+  ).run(id, ownerId, id, bound ? `hash-${id}` : null);
 }
 
 let seq = 0;
@@ -75,6 +75,24 @@ test("metrics aggregate the selected week with the documented rules", async (t) 
   assert.ok(metrics.countries.some((row) => row.country === "unknown" && row.registrations === 1));
   const dailySum = metrics.daily.reduce((sum, row) => sum + row.registrations, 0);
   assert.equal(dailySum, 2);
+});
+
+test("pending computers (created but never attached) do not count as effective", async (t) => {
+  const { app, base, admin } = await setup(t);
+  const now = Date.now();
+  const carol = await register(base, "carol@example.com");
+  app.db.prepare("UPDATE account SET created_at=? WHERE id=?")
+    .run(new Date(now - 3600 * 1000).toISOString(), carol.user.accountId);
+  insertComputer(app, "comp-pending", carol.user.id, { bound: false });
+
+  const week = bjDate(now);
+  const before = JSON.parse((await request(base, `/api/admin/metrics?week=${week}`, { token: admin })).body);
+  assert.equal(before.totals.registrations, 1);
+  assert.equal(before.totals.effective, 0);
+
+  app.db.prepare("UPDATE computer SET api_key_hash='hash-comp-pending' WHERE id='comp-pending'").run();
+  const after = JSON.parse((await request(base, `/api/admin/metrics?week=${week}`, { token: admin })).body);
+  assert.equal(after.totals.effective, 1);
 });
 
 test("W4 retention checks the D22-D28 window and separates pending accounts", async (t) => {

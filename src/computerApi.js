@@ -162,7 +162,9 @@ export function createComputerApi({ db, hub, publicUrl }) {
     }
 
     if (path === "/api/auth/device/token" && req.method === "POST") {
-      if (rateLimited("device-token", getClientIp(req), 30, 60_000)) {
+      // CLI 按 1s 轮询（interval=1），30s 就会耗尽旧 30/min 配额导致 LOGIN_FAILED；
+      // 90/min 覆盖 60s 窗口的轮询余量，仍限制随机 deviceCode 探测。
+      if (rateLimited("device-token", getClientIp(req), 90, 60_000)) {
         json(res, 429, { code: "rate_limited", message: "请求过于频繁，请稍后再试" });
         return true;
       }
