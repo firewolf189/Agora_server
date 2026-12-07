@@ -1,0 +1,18 @@
+# 更多关于Release文件的规范和约定，请点击 https://yuque.antfin.com/aone/geh0qs/252891532
+
+# 构建源码语言类型（nodejs：构建机执行 tnpm install + 自定义 build 后打包 tgz）
+code.language=nodejs
+
+# 设置Dockerfile里的APP_NAME/ENV_TYPE变量，必须要配置
+build.tools.docker.args=--build-arg APP_NAME=${APP_NAME} --build-arg ENV_TYPE=${ENV_TYPE}
+
+# 指定带 node/npm/tnpm 环境的编译镜像：经典构建默认容器（build-java-7u）无 node，控制台切环境对该流水线不生效。
+# 参见 FAQ：https://aliyuque.antfin.com/build2art/faq/ln1greime370apxy
+build.image=hub.docker.alibaba-inc.com/aone-base-global/nodejs:20250224153620
+
+# 跳过 swnode 切换 node 版本（fin-compare 同款）：swnode 会按 engines 解析出 node 22 并装到 PATH 最前，
+# alios7 编译机 glibc 2.17 跑不了 node>=18，改由 build.sh 自装 tnpm 用镜像自带 node 14
+build.plugin.skip.swnode=True
+
+# 跳过 nodejs 应用 precompile 检查（非 egg/midway 应用，True 时为跳过）
+build.plugin.skip.npcc=True

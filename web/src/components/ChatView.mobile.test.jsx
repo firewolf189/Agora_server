@@ -1,0 +1,86 @@
+import '@testing-library/jest-dom/vitest'
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { I18nProvider } from '../i18n.jsx'
+import ChatView from './ChatView.jsx'
+
+vi.mock('../api.js', () => ({ api: vi.fn().mockResolvedValue({ agents: [], humans: [] }) }))
+vi.mock('../hooks/useConversation.js', () => ({
+  useConversation: () => ({
+    connection: 'live', messages: [], rootMessage: null, hasOlder: false, loading: false,
+    loadingOlder: false, sending: false, error: '', fanoutByMessage: {},
+    clearError: () => {}, loadOlder: async () => {}, locateMessage: async () => false,
+    sendMessage: async () => null, resetIdempotencyKey: () => {}, updateRoute: () => {},
+    upsertMessages: () => {},
+  }),
+}))
+
+const general = {
+  id: 'general', name: 'ALL', kind: 'public', messageCount: 2, system: true, editable: false,
+  lastMessage: { preview: 'hello', senderName: 'Coder', attachmentCount: 0, at: '2026-01-01T00:00:00Z' },
+}
+const coderDm = { id: 'dm-coder', name: 'coder', kind: 'dm', messageCount: 1, peer: { id: 'coder', name: 'coder', displayName: 'Coder' } }
+const coder = { id: 'coder', name: 'coder', displayName: 'Coder', runtime: 'codex', status: 'active', started: true }
+
+function stubMatchMedia(mobile) {
+  vi.stubGlobal('matchMedia', (query) => ({
+    matches: mobile && query === '(max-width: 700px)',
+    media: query, addEventListener() {}, removeEventListener() {},
+  }))
+}
+
+function renderChatView(overrides = {}) {
+  const props = {
+    channels: [general, coderDm], agents: [coder], computers: [],
+    currentUser: { id: 'h-1', name: 'chen' }, selectedChannelId: 'general',
+    onSelectChannel: vi.fn(), onOpenDm: vi.fn(), onCreateAgent: vi.fn(), onCreateMachine: vi.fn(),
+    loadChannels: vi.fn().mockResolvedValue([general, coderDm]), onAgentEvent: vi.fn(), focusKey: 0,
+    mobileChatOpen: false, onMobileChatOpen: vi.fn(),
+    ...overrides,
+  }
+  const utils = render(<I18nProvider><ChatView {...props} /></I18nProvider>)
+  return { ...utils, props }
+}
+
+beforeEach(() => {
+  localStorage.setItem('agora-language', 'en')
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  localStorage.clear()
+})
+
+describe('mobile chat navigation', () => {
+  it('shows the conversation list as the mobile home page and enters chat on tap', async () => {
+    stubMatchMedia(true)
+    const user = userEvent.setup()
+    const { props, container } = renderChatView()
+    expect(container.querySelector('.conversation-list')).toBeInTheDocument()
+    expect(container.querySelector('.chat-main')).not.toBeInTheDocument()
+    await user.click(screen.getByText('ALL'))
+    expect(props.onSelectChannel).toHaveBeenCalledWith('general')
+    expect(props.onMobileChatOpen).toHaveBeenCalledWith(true)
+  })
+
+  it('shows a back button on the mobile chat page that returns to the list', async () => {
+    stubMatchMedia(true)
+    const user = userEvent.setup()
+    const { props, container } = renderChatView({ mobileChatOpen: true })
+    expect(container.querySelector('.conversation-list')).not.toBeInTheDocument()
+    expect(container.querySelector('.chat-main')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Back to conversations' }))
+    expect(props.onMobileChatOpen).toHaveBeenCalledWith(false)
+  })
+
+  it('keeps the desktop sidebar layout without list page or back button', () => {
+    stubMatchMedia(false)
+    const { container } = renderChatView()
+    expect(container.querySelector('.conversation-list')).not.toBeInTheDocument()
+    expect(container.querySelector('.channel-sidebar')).toBeInTheDocument()
+    expect(container.querySelector('.chat-main')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Back to conversations' })).not.toBeInTheDocument()
+  })
+})

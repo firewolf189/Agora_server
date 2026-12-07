@@ -1,0 +1,829 @@
+{
+  "generatedAt": "2026-11-12T06:34:13.117Z",
+  "mode": "permute",
+  "model": "kev-latest",
+  "permutations": 6,
+  "thresholds": {
+    "minProbability": 0.8,
+    "minMargin": 0.4
+  },
+  "total": 12,
+  "passed": 4,
+  "passRate": 0.3333333333333333,
+  "misrouteRate": 0,
+  "noneRate": 0.08333333333333333,
+  "lowConfidenceRate": 0.16666666666666666,
+  "technicalFailureRate": 0.5833333333333334,
+  "fallbackRate": 0.75,
+  "orderStabilityRate": 1,
+  "orderStabilitySamples": 5,
+  "averageLatencyMs": 1589,
+  "p95RequestLatencyMs": 3791,
+  "averageInferenceLatencyMs": 212,
+  "p95InferenceLatencyMs": 308,
+  "gates": {
+    "minPassRate": 1,
+    "maxMisrouteRate": 0,
+    "maxTechnicalFailureRate": 0,
+    "minOrderStabilityRate": 1,
+    "maxP95InferenceLatencyMs": 500
+  },
+  "gateResults": {
+    "passRate": false,
+    "misrouteRate": true,
+    "technicalFailureRate": false,
+    "orderStabilityRate": true,
+    "inferenceLatency": true
+  },
+  "acceptancePassed": false,
+  "results": [
+    {
+      "id": "insurance-claims",
+      "expectedAgentId": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+      "correct": false,
+      "latencyMs": 3492,
+      "technicalFailure": false,
+      "choice": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+      "topKey": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+      "top1": 0.4642666666666666,
+      "top2": 0.3606833333333333,
+      "margin": 0.1035833333333333,
+      "probabilities": {
+        "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.4642666666666666,
+        "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.15206666666666668,
+        "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.022999999999999996,
+        "none": 0.3606833333333333
+      },
+      "accepted": false,
+      "reason": "low_confidence",
+      "orderStable": true,
+      "runCount": 6,
+      "choiceDistribution": {
+        "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 6
+      },
+      "maxSpread": 0.0942,
+      "inferenceLatencies": [
+        305.4,
+        190.8,
+        195.2,
+        191,
+        190.9,
+        189.6
+      ],
+      "raw": {
+        "runs": [
+          {
+            "order": [
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "none"
+            ],
+            "probabilities": {
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.4574,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.1672,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0259,
+              "none": 0.3495
+            },
+            "choice": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+            "latency_ms": 305.4
+          },
+          {
+            "order": [
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "none"
+            ],
+            "probabilities": {
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0187,
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.4623,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.1805,
+              "none": 0.3386
+            },
+            "choice": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+            "latency_ms": 190.8
+          },
+          {
+            "order": [
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "none",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a"
+            ],
+            "probabilities": {
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.4237,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.1572,
+              "none": 0.3926,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0265
+            },
+            "choice": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+            "latency_ms": 195.2
+          },
+          {
+            "order": [
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "none"
+            ],
+            "probabilities": {
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.4658,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0236,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.1329,
+              "none": 0.3776
+            },
+            "choice": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+            "latency_ms": 191
+          },
+          {
+            "order": [
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "none",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a"
+            ],
+            "probabilities": {
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.1053,
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.5179,
+              "none": 0.3526,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0242
+            },
+            "choice": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+            "latency_ms": 190.9
+          },
+          {
+            "order": [
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "none",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1"
+            ],
+            "probabilities": {
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0191,
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.4585,
+              "none": 0.3532,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.1693
+            },
+            "choice": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+            "latency_ms": 189.6
+          }
+        ],
+        "argmax_stable": true,
+        "spread": {
+          "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0942,
+          "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.07519999999999999,
+          "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.007799999999999998,
+          "none": 0.05399999999999999
+        }
+      }
+    },
+    {
+      "id": "insurance-travel",
+      "expectedAgentId": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+      "correct": true,
+      "latencyMs": 3791,
+      "technicalFailure": false,
+      "choice": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+      "topKey": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+      "top1": 0.9555666666666666,
+      "top2": 0.031966666666666664,
+      "margin": 0.9235999999999999,
+      "probabilities": {
+        "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.9555666666666666,
+        "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.009033333333333332,
+        "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0034333333333333334,
+        "none": 0.031966666666666664
+      },
+      "accepted": true,
+      "kind": "agent",
+      "agentId": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+      "reason": "jev_expert",
+      "orderStable": true,
+      "runCount": 6,
+      "choiceDistribution": {
+        "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 6
+      },
+      "maxSpread": 0.009599999999999942,
+      "inferenceLatencies": [
+        307.1,
+        192.3,
+        191.4,
+        193.1,
+        192.5,
+        191.1
+      ],
+      "raw": {
+        "runs": [
+          {
+            "order": [
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "none"
+            ],
+            "probabilities": {
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.961,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.0077,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0036,
+              "none": 0.0277
+            },
+            "choice": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+            "latency_ms": 307.1
+          },
+          {
+            "order": [
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "none"
+            ],
+            "probabilities": {
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0026,
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.9563,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.0133,
+              "none": 0.0277
+            },
+            "choice": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+            "latency_ms": 192.3
+          },
+          {
+            "order": [
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "none",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a"
+            ],
+            "probabilities": {
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.9523,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.0081,
+              "none": 0.0358,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0039
+            },
+            "choice": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+            "latency_ms": 191.4
+          },
+          {
+            "order": [
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "none"
+            ],
+            "probabilities": {
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.9583,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0036,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.0083,
+              "none": 0.0298
+            },
+            "choice": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+            "latency_ms": 193.1
+          },
+          {
+            "order": [
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "none",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a"
+            ],
+            "probabilities": {
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.0063,
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.9541,
+              "none": 0.0355,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0041
+            },
+            "choice": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+            "latency_ms": 192.5
+          },
+          {
+            "order": [
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "none",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1"
+            ],
+            "probabilities": {
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0028,
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.9514,
+              "none": 0.0353,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.0105
+            },
+            "choice": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+            "latency_ms": 191.1
+          }
+        ],
+        "argmax_stable": true,
+        "spread": {
+          "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.009599999999999942,
+          "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.006999999999999999,
+          "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0015000000000000005,
+          "none": 0.0081
+        }
+      }
+    },
+    {
+      "id": "information-collection",
+      "expectedAgentId": "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+      "correct": false,
+      "latencyMs": 413,
+      "technicalFailure": true,
+      "accepted": false,
+      "reason": "http_error",
+      "status": 500,
+      "raw": "Internal Server Error"
+    },
+    {
+      "id": "information-sources",
+      "expectedAgentId": "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+      "correct": true,
+      "latencyMs": 3400,
+      "technicalFailure": false,
+      "choice": "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+      "topKey": "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+      "top1": 0.8916000000000001,
+      "top2": 0.08658333333333333,
+      "margin": 0.8050166666666667,
+      "probabilities": {
+        "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.013216666666666666,
+        "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.8916000000000001,
+        "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.008616666666666667,
+        "none": 0.08658333333333333
+      },
+      "accepted": true,
+      "kind": "agent",
+      "agentId": "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+      "reason": "jev_expert",
+      "orderStable": true,
+      "runCount": 6,
+      "choiceDistribution": {
+        "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 6
+      },
+      "maxSpread": 0.030800000000000008,
+      "inferenceLatencies": [
+        307.6,
+        192.3,
+        191.7,
+        195.2,
+        195.7,
+        191.1
+      ],
+      "raw": {
+        "runs": [
+          {
+            "order": [
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "none"
+            ],
+            "probabilities": {
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0121,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.8951,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0122,
+              "none": 0.0806
+            },
+            "choice": "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+            "latency_ms": 307.6
+          },
+          {
+            "order": [
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "none"
+            ],
+            "probabilities": {
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0066,
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0136,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.8933,
+              "none": 0.0865
+            },
+            "choice": "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+            "latency_ms": 192.3
+          },
+          {
+            "order": [
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "none",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a"
+            ],
+            "probabilities": {
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0122,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.8713,
+              "none": 0.1057,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0109
+            },
+            "choice": "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+            "latency_ms": 191.7
+          },
+          {
+            "order": [
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "none"
+            ],
+            "probabilities": {
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0117,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0067,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.8931,
+              "none": 0.0885
+            },
+            "choice": "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+            "latency_ms": 195.2
+          },
+          {
+            "order": [
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "none",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a"
+            ],
+            "probabilities": {
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.8995,
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0167,
+              "none": 0.0749,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0089
+            },
+            "choice": "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+            "latency_ms": 195.7
+          },
+          {
+            "order": [
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "none",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1"
+            ],
+            "probabilities": {
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0064,
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.013,
+              "none": 0.0833,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.8973
+            },
+            "choice": "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+            "latency_ms": 191.1
+          }
+        ],
+        "argmax_stable": true,
+        "spread": {
+          "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.004999999999999999,
+          "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.028200000000000003,
+          "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0058000000000000005,
+          "none": 0.030800000000000008
+        }
+      }
+    },
+    {
+      "id": "task-reconciliation",
+      "expectedAgentId": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+      "correct": false,
+      "latencyMs": 411,
+      "technicalFailure": true,
+      "accepted": false,
+      "reason": "http_error",
+      "status": 500,
+      "raw": "Internal Server Error"
+    },
+    {
+      "id": "task-manual",
+      "expectedAgentId": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+      "correct": true,
+      "latencyMs": 3401,
+      "technicalFailure": false,
+      "choice": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+      "topKey": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+      "top1": 0.9531833333333334,
+      "top2": 0.02891666666666667,
+      "margin": 0.9242666666666667,
+      "probabilities": {
+        "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.007783333333333333,
+        "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.0101,
+        "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.9531833333333334,
+        "none": 0.02891666666666667
+      },
+      "accepted": true,
+      "kind": "agent",
+      "agentId": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+      "reason": "jev_expert",
+      "orderStable": true,
+      "runCount": 6,
+      "choiceDistribution": {
+        "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 6
+      },
+      "maxSpread": 0.023500000000000004,
+      "inferenceLatencies": [
+        308.5,
+        192.6,
+        192.2,
+        193,
+        192.7,
+        192.7
+      ],
+      "raw": {
+        "runs": [
+          {
+            "order": [
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "none"
+            ],
+            "probabilities": {
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0082,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.0097,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.9377,
+              "none": 0.0444
+            },
+            "choice": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+            "latency_ms": 308.5
+          },
+          {
+            "order": [
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "none"
+            ],
+            "probabilities": {
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.9602,
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0081,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.0107,
+              "none": 0.0209
+            },
+            "choice": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+            "latency_ms": 192.6
+          },
+          {
+            "order": [
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "none",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a"
+            ],
+            "probabilities": {
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.007,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.0083,
+              "none": 0.0273,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.9575
+            },
+            "choice": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+            "latency_ms": 192.2
+          },
+          {
+            "order": [
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "none"
+            ],
+            "probabilities": {
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0067,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.9508,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.0129,
+              "none": 0.0296
+            },
+            "choice": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+            "latency_ms": 193
+          },
+          {
+            "order": [
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "none",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a"
+            ],
+            "probabilities": {
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.0092,
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0083,
+              "none": 0.0287,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.9537
+            },
+            "choice": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+            "latency_ms": 192.7
+          },
+          {
+            "order": [
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "none",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1"
+            ],
+            "probabilities": {
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.9592,
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0084,
+              "none": 0.0226,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.0098
+            },
+            "choice": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+            "latency_ms": 192.7
+          }
+        ],
+        "argmax_stable": true,
+        "spread": {
+          "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0016999999999999993,
+          "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.0046,
+          "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.022500000000000075,
+          "none": 0.023500000000000004
+        }
+      }
+    },
+    {
+      "id": "insurance-follow-up",
+      "expectedAgentId": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+      "correct": false,
+      "latencyMs": 409,
+      "technicalFailure": true,
+      "accepted": false,
+      "reason": "http_error",
+      "status": 500,
+      "raw": "Internal Server Error"
+    },
+    {
+      "id": "information-follow-up",
+      "expectedAgentId": "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+      "correct": false,
+      "latencyMs": 47,
+      "technicalFailure": true,
+      "accepted": false,
+      "reason": "http_error",
+      "status": 500,
+      "raw": "Internal Server Error"
+    },
+    {
+      "id": "domain-switch-to-task",
+      "expectedAgentId": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+      "correct": false,
+      "latencyMs": 82,
+      "technicalFailure": true,
+      "accepted": false,
+      "reason": "http_error",
+      "status": 500,
+      "raw": "Internal Server Error"
+    },
+    {
+      "id": "domain-switch-to-information",
+      "expectedAgentId": "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+      "correct": false,
+      "latencyMs": 91,
+      "technicalFailure": true,
+      "accepted": false,
+      "reason": "http_error",
+      "status": 500,
+      "raw": "Internal Server Error"
+    },
+    {
+      "id": "cross-domain",
+      "expectedAgentId": null,
+      "correct": false,
+      "latencyMs": 82,
+      "technicalFailure": true,
+      "accepted": false,
+      "reason": "http_error",
+      "status": 500,
+      "raw": "Internal Server Error"
+    },
+    {
+      "id": "no-matching-expert",
+      "expectedAgentId": null,
+      "correct": true,
+      "latencyMs": 3448,
+      "technicalFailure": false,
+      "choice": "none",
+      "topKey": "none",
+      "top1": 0.76185,
+      "top2": 0.11388333333333334,
+      "margin": 0.6479666666666667,
+      "probabilities": {
+        "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.07495,
+        "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.11388333333333334,
+        "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.049283333333333325,
+        "none": 0.76185
+      },
+      "accepted": false,
+      "reason": "low_confidence",
+      "orderStable": true,
+      "runCount": 6,
+      "choiceDistribution": {
+        "none": 6
+      },
+      "maxSpread": 0.05500000000000001,
+      "inferenceLatencies": [
+        307.7,
+        191.9,
+        192.9,
+        203.6,
+        191.8,
+        192.8
+      ],
+      "raw": {
+        "runs": [
+          {
+            "order": [
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "none"
+            ],
+            "probabilities": {
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0755,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.0997,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0561,
+              "none": 0.7686
+            },
+            "choice": "none",
+            "latency_ms": 307.7
+          },
+          {
+            "order": [
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "none"
+            ],
+            "probabilities": {
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.039,
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0775,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.1301,
+              "none": 0.7535
+            },
+            "choice": "none",
+            "latency_ms": 191.9
+          },
+          {
+            "order": [
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "none",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a"
+            ],
+            "probabilities": {
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0654,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.0863,
+              "none": 0.7894,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0588
+            },
+            "choice": "none",
+            "latency_ms": 192.9
+          },
+          {
+            "order": [
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "none"
+            ],
+            "probabilities": {
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0719,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0483,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.117,
+              "none": 0.7627
+            },
+            "choice": "none",
+            "latency_ms": 203.6
+          },
+          {
+            "order": [
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "none",
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a"
+            ],
+            "probabilities": {
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.1089,
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.0814,
+              "none": 0.7556,
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0541
+            },
+            "choice": "none",
+            "latency_ms": 191.8
+          },
+          {
+            "order": [
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+              "none",
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1"
+            ],
+            "probabilities": {
+              "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.0394,
+              "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.078,
+              "none": 0.7413,
+              "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.1413
+            },
+            "choice": "none",
+            "latency_ms": 192.8
+          }
+        ],
+        "argmax_stable": true,
+        "spread": {
+          "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7": 0.016,
+          "e6a3241f-72b8-4b46-b282-46bf6219c5a1": 0.05500000000000001,
+          "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a": 0.019799999999999998,
+          "none": 0.04810000000000003
+        }
+      }
+    }
+  ]
+}

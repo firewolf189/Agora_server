@@ -1,0 +1,11 @@
+import fs from "node:fs";
+const dir = "/Users/chencheng/Documents/MAP/server/";
+const p = dir + "test/db.test.js";
+let s = fs.readFileSync(p, "utf8");
+const snip = fs.readFileSync(dir + "scripts/devix-snippet.txt", "utf8");
+s = s.split("user_version, 10);").join("user_version, 11);");
+const a = "test(\"migration rejects existing active duplicates without silently renaming them\", () => {";
+if (!s.includes(a) || s.includes("cloud_agent_state")) throw new Error("anchor");
+s = s.replace(a, snip + a);
+fs.writeFileSync(p, s);
+console.log("db.test.js patched OK");

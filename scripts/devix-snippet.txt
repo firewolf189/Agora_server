@@ -1,0 +1,19 @@
+test("version 10 databases gain cloud_agent_state without losing data", () => {
+  const { db, channelId } = setup();
+  const timestamp = now();
+  db.prepare("INSERT INTO member (id,server_id,kind,name,created_at) VALUES (?,?,?,?,?)")
+    .run("v10-agent", config.serverId, "agent", "v10-agent", timestamp);
+  db.exec("DROP TABLE cloud_agent_state; PRAGMA user_version = 10;");
+
+  migrate(db);
+
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 11);
+  assert.equal(db.prepare("SELECT 1 FROM cloud_agent_state LIMIT 0").get(), undefined);
+  db.prepare(
+    "INSERT INTO cloud_agent_state (agent_id,session_id,workspace_path,provider,model,cursor,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
+  ).run("v10-agent", "sess-1", "workspace/v10-agent", "claude", "", 0, timestamp, timestamp);
+  assert.equal(db.prepare("SELECT session_id FROM cloud_agent_state WHERE agent_id='v10-agent'").get().session_id, "sess-1");
+  migrate(db);
+  db.close();
+});
+

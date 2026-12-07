@@ -1,0 +1,89 @@
+/* 暖色主题：与 landing 首页同一套纸感色板（paper/ink/clay/olive），
+   控制台与宣传页视觉连续。语义色（success/warning/held/danger）保持可辨识。 */
+:root {
+  --surface: #faf8f3;
+  --surface-raised: #fffdf9;
+  --surface-muted: #f2eee4;
+  --sidebar: #f5f2e9;
+  --text: #45423a;
+  --text-strong: #21201c;
+  --text-muted: #5c594f;
+  --text-faint: #8a867a;
+  --border: #e4dfd2;
+  --border-strong: #d8d2c2;
+  --accent: #c15f3c;
+  --accent-strong: #a34d2e;
+  --accent-soft: #f6e8e0;
+  --accent-border: #e5c8b8;
+  --success: #557a3e;
+  --success-soft: #e9eadf;
+  --success-border: #c8cfb2;
+  --warning: #a96b13;
+  --warning-soft: #f9efd7;
+  --held: #a14f79;
+  --held-soft: #fbeaf3;
+  --danger: #b54444;
+  --danger-soft: #fbeae6;
+  --danger-border: #ecc8bf;
+  --avatar-bg: #ece7da;
+  --avatar-border: #e0dac9;
+  --avatar-text: #6b675c;
+  --shadow: rgb(60 50 35 / 10%);
+  --serif: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "SimSun", Georgia, "Times New Roman", serif;
+  --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  --mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+
+  font-family: var(--sans);
+  color: var(--text);
+  background: var(--surface);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  min-height: 100dvh;
+}
+
+button,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 选中高亮用半透明主题陶土色：自己发的人类消息气泡底色恰为 --accent-soft，
+   若高亮也用同色会完全隐形（看似“选不中”）；半透明叠加在任何底色上都可见。 */
+::selection {
+  color: var(--text-strong);
+  background: rgb(193 95 60 / 28%);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--border-strong);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}

@@ -1,0 +1,588 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { agentDisplayName, agentPresence } from '../presence.js'
+import { runtimeLabel } from '../runtimes.js'
+import { useI18n } from '../i18n.jsx'
+import { api } from '../api.js'
+import MarkdownContent from './MarkdownContent.jsx'
+import AttachmentList from './AttachmentList.jsx'
+import { agentMentionTone } from '../mentions.js'
+import { copyText as copyToClipboard } from '../clipboard.js'
+import { useIsMobile } from '../hooks/useIsMobile.js'
+
+const QUICK_MENTIONS_KEY = 'agora-quick-mentions-expanded'
+
+const mentionPattern = /@([\p{L}\p{N}_.-]*(?: [\p{L}\p{N}_.-]*)*)$/u
+
+const MAX_PENDING_ATTACHMENTS = 5
+const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024
+
+function attachmentSize(bytes) {
+  const value = Number(bytes) || 0
+  if (value < 1024) return `${value} B`
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function reconcileMentions(mentions, content) {
+  const used = new Map()
+  return mentions.filter((mention) => {
+    const count = content.split(`@${mention.name}`).length - 1
+    const seen = used.get(mention.name) || 0
+    used.set(mention.name, seen + 1)
+    return seen < count
+  })
+}
+
+function timeLabel(value, language) {
+  const date = new Date(value)
+  // 消息元信息同时展示日期与时间，避免跨天消息无法区分。
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(language, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+}
+
+const routeLabels = {
+  jev_expert: 'EXPERT',
+  jev_owner: 'OWNER',
+  conversation_owner: 'OWNER',
+  channel_default: 'DEFAULT',
+  sole_available: 'ONLY AGENT',
+  collective: 'GROUP',
+  broadcast_all: 'ALL',
+  manual_selection: 'SELECTED',
+  thread_participants: 'THREAD',
+  handoff: 'HANDOFF',
+}
+
+function DeliveryList({ deliveries, t }) {
+  if (!deliveries?.length) return null
+  return (
+    <div className="delivery-list" aria-label={t('Agent wake deliveries')}>
+      <span className="delivery-title">{t('Wake')}</span>
+      {deliveries.map((delivery) => {
+        const state = delivery.state || (delivery.sent ? 'delivered' : 'pending')
+        return (
+          <span className={`delivery-chip ${state}`} key={delivery.deliveryId || delivery.agentId}
+            title={t('Delivery ACK confirms daemon acceptance, not agent read state')}>
+            {state === 'pending' ? t('Queued') : state === 'acked' ? t('Accepted') : t('Sent')}
+            {delivery.routeReason === 'auto' ? ' AUTO → ' : routeLabels[delivery.routeReason] ? ` ${t(routeLabels[delivery.routeReason])} → ` : ' '}@{delivery.agentName}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
+function Message({ message, fanout, agents = [], humans = [], currentUser, onOpenThread, onRouteUpdate, onOpenAgent = null, root = false, located = false, t, language }) {
+  const [selectionBusy, setSelectionBusy] = useState(false)
+  const [selectionError, setSelectionError] = useState('')
+  const [copied, setCopied] = useState(false)
+  const isMobile = useIsMobile()
+  // 手机端消息下的唤醒回执 / 选择接收 Agent 两块默认折叠成一行，点按展开。
+  const [deliveryOpen, setDeliveryOpen] = useState(false)
+  const [selectionOpen, setSelectionOpen] = useState(false)
+  const deliveries = fanout || message.fanout
+  const canReply = message.channelKind !== 'thread' && !root
+  const route = message.route
+  const candidates = agents.filter((agent) => route?.candidateIds?.includes(agent.id))
+  const isHuman = message.senderType === 'human'
+  const isCurrentUser = isHuman && Boolean(currentUser?.id) && message.senderId === currentUser.id
+
+  useEffect(() => {
+    if (!copied) return undefined
+    const timer = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(timer)
+  }, [copied])
+
+  async function copyMessage() {
+    setSelectionError('')
+    // 复制原始文本（含 @mention 原文），HTTP 非安全上下文自动降级 execCommand。
+    if (await copyToClipboard(message.content)) {
+      setCopied(true)
+      return
+    }
+    setSelectionError(`${t('Clipboard access is unavailable')}. ${t('Select and copy the text manually.')}`)
+  }
+
+  async function selectRecipient(agentId) {
+    setSelectionBusy(true)
+    setSelectionError('')
+    try {
+      const result = await api(`/api/messages/${encodeURIComponent(message.id)}/recipients`, {
+        method: 'POST', body: JSON.stringify({ agentId }),
+      })
+      onRouteUpdate?.(result.message, result.fanout)
+      setSelectionOpen(false)
+    } catch (reason) {
+      setSelectionError(reason.message)
+    } finally {
+      setSelectionBusy(false)
+    }
+  }
+
+  return (
+    <article className={`message ${message.senderType} ${isCurrentUser ? 'current-user' : ''} ${root ? 'root-message' : ''} ${located ? 'located' : ''}`}
+      data-message-id={message.id}>
+      {message.senderType === 'agent' && onOpenAgent ? (
+        <button type="button" className="avatar avatar-link" onClick={() => onOpenAgent(message.senderId)}
+          title={t('View agent details')} aria-label={t('View agent details')}>{message.senderName.slice(0, 1).toUpperCase()}</button>
+      ) : (
+        <div className="avatar">{message.senderName.slice(0, 1).toUpperCase()}</div>
+      )}
+      <div className="message-body">
+        <div className="message-meta">
+          {message.senderType === 'agent' && onOpenAgent ? (
+            <button type="button" className="sender-link" onClick={() => onOpenAgent(message.senderId)}>
+              <strong>{message.senderName}</strong>
+            </button>
+          ) : <strong>{message.senderName}</strong>}
+          <span className="sender-type">{root ? t('Thread root') : t(message.senderType)}</span>
+          <time>{timeLabel(message.createdAt, language)}</time>
+          <span className="sequence">#{message.seq}</span>
+        </div>
+        {isHuman ? (
+          <div className="message-bubble">
+            <MarkdownContent content={message.content} agents={agents} humans={humans}
+              mentionIds={message.mentionIds} allowAll={message.channelKind !== 'dm'} />
+          </div>
+        ) : (
+          <MarkdownContent content={message.content} agents={agents} humans={humans}
+            mentionIds={message.mentionIds} allowAll={message.channelKind !== 'dm'} />
+        )}
+        <AttachmentList attachments={message.attachments} />
+        {deliveries?.length > 0 && (isMobile && !deliveryOpen ? (
+          <button type="button" className="delivery-toggle" onClick={() => setDeliveryOpen(true)}>
+            {t('Wake')} · {deliveries.length} ▾
+          </button>
+        ) : (
+          <div className="delivery-row">
+            <DeliveryList deliveries={deliveries} t={t} />
+            {isMobile && <button type="button" className="delivery-toggle" onClick={() => setDeliveryOpen(false)}
+              aria-label={t('Collapse wake deliveries')}>▴</button>}
+          </div>
+        ))}
+        {route?.state === 'awaiting_selection' && (isMobile && !selectionOpen ? (
+          <button type="button" className="route-selection-toggle" onClick={() => setSelectionOpen(true)}>
+            ⚠ {t('Select an agent to answer')}（{candidates.length}）▾
+          </button>
+        ) : (
+          <div className="route-selection" role="group" aria-label={t('Select an agent to answer')}>
+            <span>{t('No confident single recipient. Choose an agent:')}</span>
+            {candidates.map((agent) => <button type="button" key={agent.id} disabled={selectionBusy}
+              className={`mention-chip mention-agent ${agentMentionTone(agent)}`}
+              onClick={() => selectRecipient(agent.id)}>@{agentDisplayName(agent)}</button>)}
+            {isMobile && <button type="button" className="route-selection-toggle" onClick={() => setSelectionOpen(false)}
+              aria-label={t('Collapse agent selection')}>▴</button>}
+          </div>
+        ))}
+        {route?.state === 'no_recipient' && <div className="route-selection">{t('No agent is available to receive this message.')}</div>}
+        {selectionError && <div className="form-error" role="alert">{selectionError}</div>}
+        {/* 人类消息已支持直接拖选复制（选中高亮可见），不再提供复制按钮；Agent 消息保留。 */}
+        {(!isHuman || canReply) && (
+          <div className="message-actions">
+            {!isHuman && (
+              <button type="button" className="reply-button" onClick={copyMessage} title={t('Copy message')}>
+                {copied ? t('Copied') : t('Copy')}
+              </button>
+            )}
+            {canReply && (
+              <button type="button" className="reply-button" onClick={() => onOpenThread(message)}>
+                {t('Reply')}
+              </button>
+            )}
+            {canReply && message.threadId && (
+              <button className="thread-link" type="button" onClick={() => onOpenThread(message)}>
+                <span>{t('Thread')}</span>
+                <span>{message.replyCount || 0} {t(message.replyCount === 1 ? 'reply' : 'replies')}</span>
+                <span aria-hidden="true">→</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </article>
+  )
+}
+
+export default function Conversation({
+  channel,
+  agents,
+  humans = [],
+  currentUser,
+  conversation,
+  draft,
+  onDraftChange,
+  onOpenThread,
+  onSent,
+  scrollPositions,
+  mentions = [],
+  onMentionsChange,
+  locate = null,
+  onOpenAgent = null,
+}) {
+  const { language, t } = useI18n()
+  const isMobile = useIsMobile()
+  // 手机端快捷唤醒行默认折叠成一个小按钮，展开选择本地记忆；PC 恒展开。
+  const [mentionsExpanded, setMentionsExpanded] = useState(() => localStorage.getItem(QUICK_MENTIONS_KEY) === '1')
+  useEffect(() => {
+    if (isMobile && draft.includes('@')) setMentionsExpanded(true)
+  }, [isMobile, draft])
+  function setQuickMentions(expanded) {
+    setMentionsExpanded(expanded)
+    localStorage.setItem(QUICK_MENTIONS_KEY, expanded ? '1' : '0')
+  }
+  const composerRef = useRef(null)
+  const scrollRef = useRef(null)
+  const stickToBottom = useRef(true)
+  const previousChannel = useRef(null)
+  const previousHeight = useRef(null)
+  const [mentionState, setMentionState] = useState({ channelId: null, query: null })
+  const [locatedId, setLocatedId] = useState(null)
+  const fileInputRef = useRef(null)
+  const localIdSeq = useRef(0)
+  const [pendingByChannel, setPendingByChannel] = useState({})
+  const [attachmentError, setAttachmentError] = useState('')
+  const pending = channel ? pendingByChannel[channel.id] || [] : []
+  const readyAttachments = pending.filter((item) => item.status === 'ready')
+  const uploadingCount = pending.filter((item) => item.status === 'uploading').length
+  const locateNonce = useRef(null)
+  const mentionQuery = mentionState.channelId === channel?.id ? mentionState.query : null
+  const {
+    messages, rootMessage, hasOlder, loading, loadingOlder, sending, error,
+    fanoutByMessage, clearError, loadOlder, locateMessage, sendMessage, resetIdempotencyKey, updateRoute,
+  } = conversation
+  const canBroadcast = channel?.kind !== 'dm'
+  const mentionSuggestions = useMemo(() => mentionQuery === null ? [] : agents.filter((agent) =>
+    agentDisplayName(agent).toLowerCase().startsWith(mentionQuery.toLowerCase())), [agents, mentionQuery])
+  const showAllSuggestion = mentionQuery !== null && canBroadcast
+    && 'all'.startsWith(mentionQuery.toLowerCase())
+  const hasMentionSuggestions = showAllSuggestion || mentionSuggestions.length > 0
+  const humanDirectory = useMemo(() => {
+    const directory = []
+    const ids = new Set()
+    for (const human of [currentUser, ...humans]) {
+      if (!human?.id || ids.has(human.id)) continue
+      ids.add(human.id)
+      directory.push(human)
+    }
+    for (const message of [rootMessage, ...messages]) {
+      if (message?.senderType !== 'human' || !message.senderId || ids.has(message.senderId)) continue
+      ids.add(message.senderId)
+      directory.push({ id: message.senderId, name: message.senderName, displayName: message.senderName })
+    }
+    return directory
+  }, [currentUser, humans, rootMessage, messages])
+
+  useEffect(() => {
+    const element = scrollRef.current
+    if (!element || loading || !channel) return
+    const frame = requestAnimationFrame(() => {
+      if (previousHeight.current !== null) {
+        element.scrollTop += element.scrollHeight - previousHeight.current
+        previousHeight.current = null
+      } else if (previousChannel.current !== channel.id) {
+        const saved = scrollPositions.current.get(channel.id)
+        element.scrollTop = saved ?? element.scrollHeight
+        previousChannel.current = channel.id
+      } else if (stickToBottom.current) {
+        element.scrollTop = element.scrollHeight
+      }
+      scrollPositions.current.set(channel.id, element.scrollTop)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [channel, loading, messages.length, scrollPositions])
+
+  // Jumping to a file's original message must win over the stick-to-bottom
+  // behaviour, so the flag is cleared before any window is loaded.
+  useEffect(() => {
+    if (!locate || locate.channelId !== channel?.id) return
+    // Wait for the initial history load, which replaces the message list and
+    // would otherwise discard the window fetched for the jump.
+    if (loading) return
+    if (locateNonce.current === locate.nonce) return
+    locateNonce.current = locate.nonce
+    stickToBottom.current = false
+    setLocatedId(locate.messageId)
+    if (!messages.some((message) => message.id === locate.messageId)) {
+      locateMessage(locate.messageId, locate.seq).catch(() => {})
+    }
+  }, [locate, channel?.id, messages, locateMessage, loading])
+
+  useEffect(() => {
+    if (!locatedId) return undefined
+    const timer = setTimeout(() => setLocatedId(null), 2600)
+    return () => clearTimeout(timer)
+  }, [locatedId])
+
+  // Runs after the located message is actually rendered. scrollTop is computed
+  // from bounding rects so no ancestor scroll container is moved.
+  useEffect(() => {
+    if (!locatedId || !channel) return undefined
+    const element = scrollRef.current
+    const selector = `[data-message-id="${CSS.escape(locatedId)}"]`
+    const target = element?.querySelector(selector)
+    if (!element || !target) return undefined
+    const frame = requestAnimationFrame(() => {
+      const offset = target.getBoundingClientRect().top - element.getBoundingClientRect().top
+      element.scrollTop += offset - 24
+      scrollPositions.current.set(channel.id, element.scrollTop)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [locatedId, messages, channel, scrollPositions])
+
+  function setMentionQuery(query) {
+    setMentionState({ channelId: channel?.id || null, query })
+  }
+
+  function updateDraft(value, caret, resetKey = true) {
+    if (resetKey && value !== draft) resetIdempotencyKey()
+    onDraftChange(value)
+    onMentionsChange?.(reconcileMentions(mentions, value))
+    const match = value.slice(0, caret).match(mentionPattern)
+    setMentionQuery(match ? match[1] : null)
+  }
+
+  function insertMention(target) {
+    const input = composerRef.current
+    const caret = input?.selectionStart || draft.length
+    const before = draft.slice(0, caret)
+    const after = draft.slice(caret)
+    const name = target === 'all' ? 'all' : agentDisplayName(target)
+    const replaced = before.replace(mentionPattern, `@${name} `)
+    const nextBefore = replaced === before
+      ? `${before}${before.endsWith(' ') || !before ? '' : ' '}@${name} `
+      : replaced
+    const nextContent = nextBefore + after
+    resetIdempotencyKey()
+    onDraftChange(nextContent)
+    const retained = reconcileMentions(mentions, nextContent)
+    onMentionsChange?.(target === 'all' || retained.some((mention) => mention.id === target.id)
+      ? retained
+      : [...retained, { id: target.id, name }])
+    setMentionQuery(null)
+    requestAnimationFrame(() => {
+      input?.focus()
+      input?.setSelectionRange(nextBefore.length, nextBefore.length)
+    })
+  }
+
+  function updatePending(channelId, updater) {
+    setPendingByChannel((current) => ({ ...current, [channelId]: updater(current[channelId] || []) }))
+  }
+
+  async function uploadItem(channelId, item) {
+    const form = new FormData()
+    form.append('file', item.file, item.file.name)
+    form.append('channelId', channelId)
+    try {
+      const attachment = await api('/api/attachments', { method: 'POST', body: form, timeoutMs: 120_000 })
+      updatePending(channelId, (items) => items.map((it) =>
+        it.localId === item.localId ? { ...it, status: 'ready', attachment, error: '' } : it))
+    } catch (reason) {
+      updatePending(channelId, (items) => items.map((it) =>
+        it.localId === item.localId ? { ...it, status: 'error', error: reason.message } : it))
+    }
+  }
+
+  function addFiles(fileList) {
+    if (!channel) return
+    const channelId = channel.id
+    const slots = MAX_PENDING_ATTACHMENTS - (pendingByChannel[channelId] || []).length
+    const accepted = []
+    let rejected = ''
+    for (const file of [...fileList]) {
+      if (accepted.length >= slots) {
+        rejected = t('At most {count} attachments per message', { count: MAX_PENDING_ATTACHMENTS })
+        break
+      }
+      if (!file.size) {
+        rejected = t('Empty files cannot be uploaded')
+        continue
+      }
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        rejected = t('Files must be {size} MB or smaller', { size: MAX_ATTACHMENT_BYTES / (1024 * 1024) })
+        continue
+      }
+      localIdSeq.current += 1
+      accepted.push({ localId: `pending-${localIdSeq.current}`, file, status: 'uploading', attachment: null, error: '' })
+    }
+    setAttachmentError(rejected)
+    if (!accepted.length) return
+    updatePending(channelId, (items) => [...items, ...accepted])
+    for (const item of accepted) void uploadItem(channelId, item)
+  }
+
+  function retryUpload(item) {
+    if (!channel) return
+    const channelId = channel.id
+    updatePending(channelId, (items) => items.map((it) =>
+      it.localId === item.localId ? { ...it, status: 'uploading', error: '' } : it))
+    void uploadItem(channelId, { ...item, status: 'uploading' })
+  }
+
+  function removePending(localId) {
+    if (!channel) return
+    updatePending(channel.id, (items) => items.filter((item) => item.localId !== localId))
+  }
+
+  async function submit() {
+    if (!channel || sending || uploadingCount > 0) return
+    const ready = pending.filter((item) => item.status === 'ready')
+    if (!draft.trim() && !ready.length) return
+    const channelId = channel.id
+    try {
+      const result = await sendMessage(draft, mentions.map((mention) => mention.id), ready.map((item) => item.attachment.id))
+      if (!result) return
+      const sentIds = new Set(ready.map((item) => item.localId))
+      updatePending(channelId, (items) => items.filter((item) => !sentIds.has(item.localId)))
+      setAttachmentError('')
+      onDraftChange('')
+      onMentionsChange?.([])
+      setMentionQuery(null)
+      stickToBottom.current = true
+      onSent?.(result)
+      composerRef.current?.focus()
+    } catch (reason) {
+      // The hook retains the draft's idempotency key and displays the error.
+      if (reason?.code === 'attachment_not_available') {
+        updatePending(channelId, (items) => items.map((item) => item.status === 'ready'
+          ? { ...item, status: 'error', error: t('Attachment expired; upload again') }
+          : item))
+      }
+    }
+  }
+
+  function onComposerKeyDown(event) {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+      if (showAllSuggestion) insertMention('all')
+      else if (mentionQuery !== null && mentionSuggestions.length) insertMention(mentionSuggestions[0])
+      else void submit()
+    }
+    if (event.key === 'Escape') setMentionQuery(null)
+  }
+
+  async function handleLoadOlder() {
+    const element = scrollRef.current
+    previousHeight.current = element?.scrollHeight ?? null
+    try {
+      await loadOlder()
+    } catch {
+      previousHeight.current = null
+    }
+  }
+
+  if (!channel) return <div className="empty-state"><strong>{t('Select a conversation')}</strong></div>
+  const conversationName = channel.kind === 'dm'
+    ? agentDisplayName(agents.find((agent) => agent.id === channel.peer?.id)) || agentDisplayName(channel.peer) || channel.name
+    : channel.name
+
+  return (
+    <>
+      {error && <div className="error-banner" role="alert">{error}<button onClick={clearError} aria-label={t('Dismiss error')}>×</button></div>}
+      <section className="message-scroll" aria-label={t('{name} messages', { name: conversationName })} ref={scrollRef}
+        onScroll={(event) => {
+          if (loading) return
+          // loading 期间消息列表被占位符替换、内容高度骤降，浏览器会把 scrollTop
+          // 夹回 0 并触发 scroll 事件。若此时写缓存，新频道的恢复位置会被污染成 0，
+          // 导致每次打开都停在顶部。位置缓存只记录真实渲染后的滚动。
+          const element = event.currentTarget
+          scrollPositions.current.set(channel.id, element.scrollTop)
+          stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48
+        }}>
+        {hasOlder && <button className="load-older" onClick={handleLoadOlder} disabled={loadingOlder}>
+          {loadingOlder ? t('Loading…') : t('Load older messages')}
+        </button>}
+        {rootMessage && <Message message={rootMessage} agents={agents} humans={humanDirectory}
+          currentUser={currentUser} root t={t} language={language} located={locatedId === rootMessage.id} onOpenAgent={onOpenAgent} />}
+        {loading && <div className="empty-state">{t('Loading conversation…')}</div>}
+        {!loading && !messages.length && !rootMessage && (
+          <div className="empty-state"><strong>{t('No messages yet')}</strong><span>{t('Start the conversation below.')}</span></div>
+        )}
+        {messages.map((message) => (
+          <Message key={message.id} message={message} fanout={fanoutByMessage[message.id]} agents={agents}
+            humans={humanDirectory} currentUser={currentUser} onOpenThread={onOpenThread}
+            onRouteUpdate={updateRoute} t={t} language={language} located={locatedId === message.id} onOpenAgent={onOpenAgent} />
+        ))}
+      </section>
+
+      <footer className="composer-area">
+        <div className={`quick-mentions ${isMobile && !mentionsExpanded ? 'collapsed' : ''}`}>
+          {isMobile && !mentionsExpanded ? (
+            <button type="button" className="quick-mentions-toggle" onClick={() => setQuickMentions(true)}>
+              @ {t('Wake agents')} ▾
+            </button>
+          ) : (
+            <>
+              <span>{t('Wake agents')}</span>
+              {canBroadcast && <button type="button" className="mention-chip mention-all" title={t('Wake every agent in this channel')} onClick={() => insertMention('all')}>@all</button>}
+              {agents.map((agent) => <button type="button" key={agent.id} className={`mention-chip mention-agent ${agentMentionTone(agent)}`}
+                onClick={() => insertMention(agent)}>@{agentDisplayName(agent)}</button>)}
+              {isMobile && <button type="button" className="quick-mentions-toggle" onClick={() => setQuickMentions(false)}
+                aria-label={t('Collapse wake agents')}>▴</button>}
+            </>
+          )}
+        </div>
+        <form className="composer" onSubmit={(event) => { event.preventDefault(); void submit() }}>
+          {mentionQuery !== null && hasMentionSuggestions && (
+            <div className="mention-menu">
+              {showAllSuggestion && (
+                <button type="button" onClick={() => insertMention('all')}>
+                  <span className="avatar small">A</span>
+                  <span><strong>@all</strong><small>{t('All agents in this channel')}</small></span>
+                </button>
+              )}
+              {mentionSuggestions.map((agent) => (
+                <button type="button" key={agent.id} onClick={() => insertMention(agent)}>
+                  <span className="avatar small">{agentDisplayName(agent).slice(0, 1).toUpperCase()}</span>
+                  <span><strong>@{agentDisplayName(agent)}</strong><small>{runtimeLabel(agent.runtime)} · {t(agentPresence(agent).label)}</small></span>
+                </button>
+              ))}
+            </div>
+          )}
+          {attachmentError && <div className="attachment-error" role="alert">{attachmentError}</div>}
+          {pending.length > 0 && (
+            <div className="attachment-chips" aria-label={t('Pending attachments')}>
+              {pending.map((item) => (
+                <div key={item.localId} className={`attachment-chip ${item.status}`}>
+                  <span className="attachment-chip-name" title={item.file.name}>{item.file.name}</span>
+                  <span className="attachment-chip-meta">
+                    {attachmentSize(item.file.size)}
+                    {item.status === 'uploading' && ` · ${t('Uploading…')}`}
+                    {item.status === 'error' && ` · ${item.error || t('Upload failed')}`}
+                  </span>
+                  {item.status === 'error' && (
+                    <button type="button" onClick={() => retryUpload(item)}
+                      aria-label={t('Retry upload')}>{t('Retry')}</button>
+                  )}
+                  <button type="button" onClick={() => removePending(item.localId)}
+                    aria-label={t('Remove attachment')}>×</button>
+                </div>
+              ))}
+            </div>
+          )}
+          <textarea ref={composerRef} value={draft} rows="3" aria-label={t('Message {name}', { name: conversationName })}
+            placeholder={channel.kind === 'dm' ? t('Message @{name}…', { name: conversationName }) : t('Message the channel. Use @ to wake agents…')}
+            onChange={(event) => updateDraft(event.target.value, event.target.selectionStart)}
+            onKeyDown={onComposerKeyDown}
+            onClick={(event) => updateDraft(event.target.value, event.target.selectionStart, false)} />
+          <div className="composer-bottom">
+            <span>{t('Enter to send · Shift + Enter for a new line')}</span>
+            <input ref={fileInputRef} type="file" multiple hidden data-testid="attachment-input"
+              onChange={(event) => {
+                addFiles(event.target.files)
+                event.target.value = ''
+              }} />
+            <button className="attach-button" type="button" onClick={() => fileInputRef.current?.click()}
+              disabled={pending.length >= MAX_PENDING_ATTACHMENTS}
+              aria-label={t('Attach files')}>
+              📎 {t('Attach files')}
+            </button>
+            <button className="send-button" type="submit"
+              disabled={(!draft.trim() && !readyAttachments.length) || sending || uploadingCount > 0}>
+              {sending ? t('Sending…') : t('Send message')}
+            </button>
+          </div>
+        </form>
+      </footer>
+    </>
+  )
+}

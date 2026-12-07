@@ -1,0 +1,105 @@
+{
+  "permutations": 6,
+  "candidates": [
+    {
+      "id": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+      "name": "new_agent",
+      "displayName": "新agent",
+      "description": "我是MAC核对平台助手，我叫小M，我可以帮你解答任务核对对账的问题"
+    },
+    {
+      "id": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+      "name": "niannian",
+      "displayName": "念念",
+      "description": "我叫念念，是保险售卖助手"
+    },
+    {
+      "id": "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+      "name": "yaoyao",
+      "displayName": "瑶瑶",
+      "description": "我叫瑶瑶，擅长信息采集"
+    }
+  ],
+  "cases": [
+    {
+      "id": "insurance-claims",
+      "question": "重疾险理赔需要准备什么材料？",
+      "expectedAgentId": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7"
+    },
+    {
+      "id": "insurance-travel",
+      "question": "下周去欧洲旅行，有什么旅行险推荐？",
+      "expectedAgentId": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7"
+    },
+    {
+      "id": "information-collection",
+      "question": "请帮我收集最近一周竞品公开发布的新品信息并整理成表格。",
+      "expectedAgentId": "e6a3241f-72b8-4b46-b282-46bf6219c5a1"
+    },
+    {
+      "id": "information-sources",
+      "question": "帮我查找并汇总这个行业的公开资料来源。",
+      "expectedAgentId": "e6a3241f-72b8-4b46-b282-46bf6219c5a1"
+    },
+    {
+      "id": "task-reconciliation",
+      "question": "MAC 平台上这笔任务核对结果和对账金额不一致，应该怎么排查？",
+      "expectedAgentId": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a"
+    },
+    {
+      "id": "task-manual",
+      "question": "MAC 平台使用手册里的任务核对流程是什么？",
+      "expectedAgentId": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a"
+    },
+    {
+      "id": "insurance-follow-up",
+      "context": [
+        "User: 重疾险理赔需要准备什么材料？",
+        "Agent 念念: 需要准备诊断证明、病历和费用清单。"
+      ],
+      "question": "这些材料需要原件吗？",
+      "ownerId": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+      "expectedAgentId": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7"
+    },
+    {
+      "id": "information-follow-up",
+      "context": [
+        "User: 帮我收集竞品公开发布的新品信息。",
+        "Agent 瑶瑶: 已整理新品名称和发布日期。"
+      ],
+      "question": "继续，把来源链接也补上。",
+      "ownerId": "e6a3241f-72b8-4b46-b282-46bf6219c5a1",
+      "expectedAgentId": "e6a3241f-72b8-4b46-b282-46bf6219c5a1"
+    },
+    {
+      "id": "domain-switch-to-task",
+      "context": [
+        "User: 重疾险理赔需要准备什么材料？",
+        "Agent 念念: 需要准备诊断证明、病历和费用清单。"
+      ],
+      "question": "先不看保险了，帮我核对 MAC 平台的任务对账差异。",
+      "ownerId": "e3f809b2-8735-4f3f-b8d8-7d5e31db70e7",
+      "expectedAgentId": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a"
+    },
+    {
+      "id": "domain-switch-to-information",
+      "context": [
+        "User: MAC 平台上这笔任务对账差异怎么排查？",
+        "Agent 小M: 可以先核对任务状态和金额字段。"
+      ],
+      "question": "另外帮我收集三个主要竞品的公开资料。",
+      "ownerId": "ef0afab7-d7d3-4eed-b7d2-ccb9eeb8f23a",
+      "expectedAgentId": "e6a3241f-72b8-4b46-b282-46bf6219c5a1"
+    },
+    {
+      "id": "cross-domain",
+      "question": "帮我整理一份欧洲旅行保险资料，并核对 MAC 平台上的相关任务是否已经完成。",
+      "expectedAgentId": null
+    },
+    {
+      "id": "no-matching-expert",
+      "question": "帮我写一首关于秋天的七言绝句。",
+      "expectedAgentId": null
+    }
+  ]
+}

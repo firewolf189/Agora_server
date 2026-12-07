@@ -1,0 +1,115 @@
+import { useState } from 'react'
+import { api } from '../api.js'
+import { clearToken } from '../authToken.js'
+import { useI18n } from '../i18n.jsx'
+import DeviceApprovalsDialog from './DeviceApprovalsDialog.jsx'
+
+// Topbar account menu: identity, password change, device approvals, the admin
+// settings entry, and sign out.
+export default function UserMenu({ user, onLogout, onOpenSettings }) {
+  const { language, setLanguage, t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const [dialog, setDialog] = useState(null)
+  const label = user?.displayName || user?.name || user?.username || ''
+
+  async function signOut() {
+    try {
+      await api('/api/auth/logout', { method: 'POST' })
+    } catch { /* an already-dead session still signs out locally */ }
+    clearToken()
+    setOpen(false)
+    onLogout()
+  }
+
+  return (
+    <div className="user-menu">
+      <button type="button" className="user-menu-trigger" aria-haspopup="menu" aria-expanded={open}
+        aria-label={t('Account menu')} onClick={() => setOpen((value) => !value)}>
+        <span className="user-menu-avatar" aria-hidden="true">{label.slice(0, 1).toUpperCase()}</span>
+        <span className="user-menu-name">{label}</span>
+      </button>
+      {open && (
+        <>
+          <div className="user-menu-backdrop" onClick={() => setOpen(false)} />
+          <div className="user-menu-dropdown" role="menu" aria-label={t('Account menu')}>
+            <div className="user-menu-head">
+              <strong>{label}</strong>
+              <small>{user?.email || user?.username}</small>
+            </div>
+            {user?.role === 'admin' && (
+              <button type="button" role="menuitem" onClick={() => { setOpen(false); onOpenSettings() }}>{t('Settings')}</button>
+            )}
+            <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog('devices') }}>{t('Device approvals')}</button>
+            <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog('password') }}>{t('Change password')}</button>
+            {/* 窄屏顶栏放不下独立语言下拉，语言切换收进账号菜单（CSS 控制显隐）。 */}
+            <button type="button" role="menuitem" className="user-menu-language"
+              onClick={() => setLanguage(language === 'zh-CN' ? 'en' : 'zh-CN')}>
+              {language === 'zh-CN' ? t('Switch to English') : t('Switch to Simplified Chinese')}
+            </button>
+            <button type="button" role="menuitem" className="user-menu-signout" onClick={signOut}>{t('Sign out')}</button>
+          </div>
+        </>
+      )}
+      {dialog === 'password' && <ChangePasswordDialog onClose={() => setDialog(null)} />}
+      {dialog === 'devices' && <DeviceApprovalsDialog onClose={() => setDialog(null)} />}
+    </div>
+  )
+}
+
+function ChangePasswordDialog({ onClose }) {
+  const { t } = useI18n()
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const [done, setDone] = useState(false)
+
+  async function submit(event) {
+    event.preventDefault()
+    setPending(true)
+    setError('')
+    try {
+      await api('/api/auth/password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      })
+      setDone(true)
+    } catch (reason) {
+      setError(reason.message)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <div className="dialog-backdrop">
+      <section className="resource-dialog" role="dialog" aria-modal="true" aria-labelledby="change-password-title">
+        <header className="dialog-header">
+          <div><h2 id="change-password-title">{t('Change password')}</h2><p>{t('Other sessions are signed out after a password change.')}</p></div>
+          <button type="button" className="close-panel" onClick={onClose} disabled={pending} aria-label={t('Close password dialog')}>×</button>
+        </header>
+        {done ? (
+          <div className="resource-form">
+            <p className="form-notice" role="status">{t('Password changed.')}</p>
+            <div className="dialog-actions"><button type="button" className="primary-action" onClick={onClose}>{t('Done')}</button></div>
+          </div>
+        ) : (
+          <form className="resource-form" onSubmit={submit}>
+            <label htmlFor="current-password">{t('Current password')}</label>
+            <input id="current-password" type="password" value={currentPassword} required autoFocus
+              autoComplete="current-password" onChange={(event) => { setCurrentPassword(event.target.value); setError('') }} />
+            <label htmlFor="new-password">{t('New password')}</label>
+            <input id="new-password" type="password" value={newPassword} required minLength={8}
+              autoComplete="new-password" onChange={(event) => { setNewPassword(event.target.value); setError('') }} />
+            <p className="field-help">{t('At least 8 characters.')}</p>
+            {error && <div className="form-error" role="alert">{error}</div>}
+            <div className="dialog-actions">
+              <button type="button" className="secondary-action" onClick={onClose} disabled={pending}>{t('Cancel')}</button>
+              <button type="submit" className="primary-action" disabled={pending}>{pending ? t('Saving…') : t('Save changes')}</button>
+            </div>
+          </form>
+        )}
+      </section>
+    </div>
+  )
+}

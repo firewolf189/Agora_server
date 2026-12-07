@@ -1,0 +1,22 @@
+# 依赖与构建产物
+node_modules/
+# 文档站产物：运行时由管理台 rebuild / build-docs.mjs 再生，不入库
+docs-dist/
+# web/dist 需入库：Aone 编译机为 alios7（glibc 2.17）跑不了 node≥18/vite，前端产物本地构建后提交
+.vitest-cache/
+
+# 运行时数据（数据库/附件/日志/进程）
+data/
+logs/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.log
+*.pid
+
+# 环境与凭证（绝不入库）
+*.env
+.env.*
+
+# 系统杂项
+.DS_Store
