@@ -12,6 +12,7 @@ const METRICS = {
   totals: { registrations: 2, effective: 1, activated: 1 },
   daily: [{ date: '2026-12-07', registrations: 2, effective: 1, activated: 1 }],
   activeUsers: 1,
+  tasks: { created: 2, accepted: 1 },
   retentionW4: { eligible: 0, retained: 0, pending: 2 },
   channels: [{ source: 'direct', registrations: 2, effective: 1, activated: 1 }],
   countries: [{ country: 'CN', registrations: 2 }],

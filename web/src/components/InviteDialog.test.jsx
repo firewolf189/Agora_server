@@ -1,0 +1,99 @@
+import '@testing-library/jest-dom/vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import InviteDialog from './InviteDialog.jsx'
+import { I18nProvider } from '../i18n.jsx'
+import { api } from '../api.js'
+import { copyText } from '../clipboard.js'
+
+vi.mock('../api.js', () => ({ api: vi.fn() }))
+vi.mock('../clipboard.js', () => ({ copyText: vi.fn() }))
+
+const CHANNEL = { id: 'ch-1', name: '协作群', kind: 'public' }
+const INVITE = {
+  id: 'inv-1',
+  note: '拉新同学',
+  state: 'active',
+  usedCount: 1,
+  maxUses: null,
+  expiresAt: '2026-12-14T00:00:00.000Z',
+}
+
+function renderDialog() {
+  return render(
+    <I18nProvider>
+      <InviteDialog channel={CHANNEL} onClose={() => {}} />
+    </I18nProvider>,
+  )
+}
+
+describe('InviteDialog', () => {
+  beforeEach(() => {
+    api.mockReset()
+    copyText.mockReset()
+    copyText.mockResolvedValue(true)
+  })
+  afterEach(() => {
+    cleanup()
+  })
+
+  it('lists existing invites with state and usage', async () => {
+    api.mockResolvedValue({ invites: [INVITE] })
+    renderDialog()
+    expect(await screen.findByText('有效')).toBeInTheDocument()
+    expect(screen.getByText('拉新同学')).toBeInTheDocument()
+    expect(screen.getByText(/已用 1 \/ 不限/)).toBeInTheDocument()
+    expect(api.mock.calls[0][0]).toBe('/api/channels/ch-1/invites')
+  })
+
+  it('creates an invite, shows the link once and copies it', async () => {
+    api.mockImplementation((path, options = {}) => {
+      if (options.method === 'POST') {
+        return Promise.resolve({
+          invite: { ...INVITE, id: 'inv-2', note: null, usedCount: 0 },
+          url: 'https://ai-town.cn/app/join/tok-2?utm_source=invite',
+        })
+      }
+      return Promise.resolve({ invites: [INVITE] })
+    })
+    renderDialog()
+    await screen.findByText('拉新同学')
+    fireEvent.change(screen.getByLabelText('备注（可选）'), { target: { value: '新人' } })
+    fireEvent.click(screen.getByText('生成邀请链接'))
+    expect(await screen.findByText('新邀请链接（仅显示这一次）')).toBeInTheDocument()
+    const link = screen.getByLabelText('邀请链接')
+    expect(link.value).toBe('https://ai-town.cn/app/join/tok-2?utm_source=invite')
+    fireEvent.click(screen.getByText('复制'))
+    await waitFor(() => expect(copyText).toHaveBeenCalledWith('https://ai-town.cn/app/join/tok-2?utm_source=invite'))
+    expect(await screen.findByText('邀请链接已复制。')).toBeInTheDocument()
+    const postCall = api.mock.calls.find(([, options]) => options?.method === 'POST')
+    expect(JSON.parse(postCall[1].body)).toMatchObject({ note: '新人', expiresInDays: 7, oneTime: false })
+  })
+
+  it('revokes an active invite through the API', async () => {
+    api.mockImplementation((path, options = {}) => {
+      if (options.method === 'DELETE') return Promise.resolve({ ok: true })
+      return Promise.resolve({ invites: [INVITE] })
+    })
+    renderDialog()
+    await screen.findByText('拉新同学')
+    fireEvent.click(screen.getByText('撤销'))
+    await waitFor(() => expect(api).toHaveBeenCalledWith(
+      '/api/channels/ch-1/invites/inv-1', { method: 'DELETE' },
+    ))
+    await waitFor(() => expect(api.mock.calls.filter(([, options]) => !options?.method).length).toBe(2))
+  })
+
+  it('shows a rate-limit hint when creating too many invites', async () => {
+    api.mockImplementation((path, options = {}) => {
+      if (options.method === 'POST') {
+        return Promise.reject(Object.assign(new Error('rate_limited'), { code: 'rate_limited' }))
+      }
+      return Promise.resolve({ invites: [] })
+    })
+    renderDialog()
+    await screen.findByText('还没有邀请。')
+    fireEvent.click(screen.getByText('生成邀请链接'))
+    expect(await screen.findByText('本小时创建的邀请过多，请稍后再试。')).toBeInTheDocument()
+  })
+})

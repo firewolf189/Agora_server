@@ -9,13 +9,11 @@ import { json, parseJson } from "./http.js";
 import { buildDocsSite, DOC_KINDS } from "./docsRender.js";
 
 // 发布白名单种子（顺序即侧边栏顺序）；内部方案（Devix/FAM/凭证等）不发布。
+// 2026-12-07 按慈修口径收敛为 5 篇：三篇机制说明 + 隐私政策/服务条款。
 export const DOC_SEED = [
-  { name: "群聊与Thread回复落点及Agent可见性说明", kind: "使用指南", desc: "什么时候在话题里回、什么时候在群里回；其他 Agent 能看到什么。" },
-  { name: "群聊消息路由与对话归属设计", kind: "机制设计", desc: "mention 扇出、JEV 裁决、Conversation Owner 与确定性兜底。" },
-  { name: "消息路由暂停与回执结算设计", kind: "机制设计", desc: "等人闸门、挂起队列与回执结算：人类主导权落到每条消息。" },
-  { name: "Agent生成文档群聊附件分享第一期设计", kind: "功能设计", desc: "Agent 产物以附件形式分享到群聊的端到端链路。" },
-  { name: "定时任务ReminderWeb管理设计", kind: "功能设计", desc: "定时任务的 Web 管理面：创建、暂停、触发与回执。" },
-  { name: "多用户登录升级方案", kind: "部署与账号", desc: "多用户账号体系、登录会话与权限边界。" },
+  { name: "一条消息的旅程-回复会落在哪里", kind: "机制设计", desc: "什么时候在话题里回、什么时候在群里回；其他 Agent 能看到什么。" },
+  { name: "群聊的Agent能看到什么消息", kind: "机制设计", desc: "看得到 ≠ 被叫醒 ≠ 会去看。权限透明，推送隔离" },
+  { name: "五道护栏（防串线、防循环）", kind: "机制设计", desc: "怎么防止群内Agent串线/停不下来" },
   { name: "隐私政策", kind: "合规与条款", desc: "个人信息收集范围、使用目的、存储与用户权利。" },
   { name: "服务条款", kind: "合规与条款", desc: "账号规范、使用约定、责任边界与争议解决。" },
 ];

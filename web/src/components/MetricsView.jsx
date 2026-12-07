@@ -72,6 +72,8 @@ export default function MetricsView() {
     { key: 'effective', label: t('Effective signups'), value: metrics.totals.effective },
     { key: 'activated', label: t('Activated'), value: metrics.totals.activated },
     { key: 'activeUsers', label: t('Weekly active users'), value: metrics.activeUsers },
+    { key: 'tasksCreated', label: t('Tasks created this week'), value: metrics.tasks.created },
+    { key: 'tasksAccepted', label: t('Tasks accepted this week'), value: metrics.tasks.accepted },
   ] : [], [metrics, t])
 
   return (

@@ -5,6 +5,7 @@ import { useI18n } from '../i18n.jsx'
 import { api } from '../api.js'
 import MarkdownContent from './MarkdownContent.jsx'
 import AttachmentList from './AttachmentList.jsx'
+import TaskBadge from './TaskBadge.jsx'
 import { agentMentionTone } from '../mentions.js'
 import { copyText as copyToClipboard } from '../clipboard.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
@@ -71,7 +72,7 @@ function DeliveryList({ deliveries, t }) {
   )
 }
 
-function Message({ message, fanout, agents = [], humans = [], currentUser, onOpenThread, onRouteUpdate, onOpenAgent = null, root = false, located = false, t, language }) {
+function Message({ message, fanout, agents = [], humans = [], currentUser, onOpenThread, onRouteUpdate, onOpenAgent = null, onConvertTask = null, onOpenTask = null, root = false, located = false, t, language }) {
   const [selectionBusy, setSelectionBusy] = useState(false)
   const [selectionError, setSelectionError] = useState('')
   const [copied, setCopied] = useState(false)
@@ -81,6 +82,7 @@ function Message({ message, fanout, agents = [], humans = [], currentUser, onOpe
   const [selectionOpen, setSelectionOpen] = useState(false)
   const deliveries = fanout || message.fanout
   const canReply = message.channelKind !== 'thread' && !root
+  const canConvertTask = canReply && message.channelKind !== 'dm' && Boolean(onConvertTask)
   const route = message.route
   const candidates = agents.filter((agent) => route?.candidateIds?.includes(agent.id))
   const isHuman = message.senderType === 'human'
@@ -151,6 +153,13 @@ function Message({ message, fanout, agents = [], humans = [], currentUser, onOpe
             mentionIds={message.mentionIds} allowAll={message.channelKind !== 'dm'} />
         )}
         <AttachmentList attachments={message.attachments} />
+        {message.task && (
+          <div className="message-task">
+            <TaskBadge taskNumber={message.task.taskNumber} status={message.task.status}
+              onClick={onOpenTask ? () => onOpenTask(message) : null} />
+            <span className="message-task-title">{message.task.title}</span>
+          </div>
+        )}
         {deliveries?.length > 0 && (isMobile && !deliveryOpen ? (
           <button type="button" className="delivery-toggle" onClick={() => setDeliveryOpen(true)}>
             {t('Wake')} · {deliveries.length} ▾
@@ -191,6 +200,11 @@ function Message({ message, fanout, agents = [], humans = [], currentUser, onOpe
                 {t('Reply')}
               </button>
             )}
+            {canConvertTask && (
+              <button type="button" className="reply-button task-convert" onClick={() => onConvertTask(message)}>
+                {t('Convert to task')}
+              </button>
+            )}
             {canReply && message.threadId && (
               <button className="thread-link" type="button" onClick={() => onOpenThread(message)}>
                 <span>{t('Thread')}</span>
@@ -220,6 +234,8 @@ export default function Conversation({
   onMentionsChange,
   locate = null,
   onOpenAgent = null,
+  onConvertTask = null,
+  onOpenTask = null,
 }) {
   const { language, t } = useI18n()
   const isMobile = useIsMobile()
@@ -524,6 +540,7 @@ export default function Conversation({
         {messages.map((message) => (
           <Message key={message.id} message={message} fanout={fanoutByMessage[message.id]} agents={agents}
             humans={humanDirectory} currentUser={currentUser} onOpenThread={onOpenThread}
+            onConvertTask={onConvertTask} onOpenTask={onOpenTask}
             onRouteUpdate={updateRoute} t={t} language={language} located={locatedId === message.id} onOpenAgent={onOpenAgent} />
         ))}
       </section>

@@ -288,11 +288,21 @@ export function toHumanMessage(db, row) {
     latencyMs: decision.latency_ms,
     breakerState: decision.breaker_state,
   } : null;
+  // 任务摘要就地查询（tasks.js 依赖本模块，不能反向 import 造成循环）。
+  const taskRow = db.prepare(
+    `SELECT task_number,status,title,message_id FROM task
+     WHERE deleted_at IS NULL AND message_id IN (?,?) LIMIT 1`,
+  ).get(row.id, row.root_message_id || row.id);
   return {
     ...toEnvelope(row, db),
     senderId: row.sender_id,
     channelId: row.channel_id,
     channelKind: row.channel_kind,
+    task: taskRow ? {
+      taskNumber: Number(taskRow.task_number),
+      status: taskRow.status,
+      title: taskRow.title,
+    } : null,
     target: formatTarget({
       kind: row.channel_kind,
       name: row.db_channel_name,

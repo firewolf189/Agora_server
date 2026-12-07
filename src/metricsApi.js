@@ -109,6 +109,22 @@ export function computeMetrics(db, weekParam) {
       "WHERE m.sender_type='human' AND mb.kind='human' AND mb.deleted_at IS NULL AND m.created_at>=? AND m.created_at<?",
   ).get(startIso, endIso).n);
 
+  // 任务板口径（与需求/TC 一致）：按任务去重；验收通过只算首次 accepted
+  // 落在窗口内且当前仍为 done，重复验收与 admin 纠正后再验收不重复计数。
+  const tasksCreated = Number(db.prepare(
+    "SELECT COUNT(*) AS n FROM task WHERE created_at>=? AND created_at<?",
+  ).get(startIso, endIso).n);
+  const tasksAccepted = Number(db.prepare(
+    `SELECT COUNT(*) AS n FROM task t WHERE t.status='done' AND EXISTS (
+       SELECT 1 FROM task_event e WHERE e.task_id=t.id AND e.event_type='accepted'
+         AND e.created_at>=? AND e.created_at<?
+         AND NOT EXISTS (
+           SELECT 1 FROM task_event e2 WHERE e2.task_id=t.id AND e2.event_type='accepted'
+             AND e2.created_at<e.created_at
+         )
+     )`,
+  ).get(startIso, endIso).n);
+
   return {
     week: { start: beijingDate(window.startUtc + 1), end: beijingDate(window.endUtc - 1), timezone: "Asia/Shanghai" },
     totals: {
@@ -118,6 +134,7 @@ export function computeMetrics(db, weekParam) {
     },
     daily,
     activeUsers,
+    tasks: { created: tasksCreated, accepted: tasksAccepted },
     retentionW4: {
       eligible: registrations.length - pending,
       retained,
@@ -143,6 +160,9 @@ export function metricsCsv(metrics) {
     metrics.activeUsers, metrics.retentionW4.eligible, metrics.retentionW4.retained,
     metrics.retentionW4.pending,
   ].join(","));
+  lines.push("# tasks");
+  lines.push("task_created,task_accepted");
+  lines.push([metrics.tasks.created, metrics.tasks.accepted].join(","));
   lines.push("# daily");
   lines.push("date,registrations,effective,activated");
   for (const row of metrics.daily) lines.push([row.date, row.registrations, row.effective, row.activated].join(","));

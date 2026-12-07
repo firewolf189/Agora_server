@@ -57,6 +57,7 @@ import { config } from "./config.js";
 import { normalizeMentionKey, now, withTransaction } from "./db.js";
 import { json, parseJson } from "./http.js";
 import { formatTarget } from "./ids.js";
+import { humanChannelMembers } from "./inviteApi.js";
 import { renderInstallScript } from "./installScript.js";
 import {
   getMemberByHandle,
@@ -74,11 +75,29 @@ import {
 } from "./onboarding.js";
 import {
   appendHumanMessage,
+  appendMessage,
   ensureThreadForMessage,
   getMessageById,
   listMessages,
   toHumanMessage,
 } from "./messages.js";
+import {
+  actorFromMember,
+  claimTask,
+  createTaskFromMessage,
+  deleteTask,
+  getTaskByMessage,
+  getTaskByNumber,
+  listChannelTasks,
+  reopenTask,
+  reviewTask,
+  TASK_STATUSES,
+  taskEnvelope,
+  taskHistory,
+  unclaimTask,
+  updateTaskStatus,
+  assignTask,
+} from "./tasks.js";
 
 function requestError(statusCode, code, message) {
   const error = new Error(message);
@@ -131,10 +150,23 @@ function channelView(db, channel, humanId = config.humanId) {
     defaultAgent: channel.default_agent_id && getMemberById(db, channel.default_agent_id)
       ? publicMember(getMemberById(db, channel.default_agent_id))
       : null,
+    ownerId: channel.owner_id || null,
     seq: Number(channel.seq_counter),
     messageCount: Number(db.prepare(
       "SELECT COUNT(*) AS count FROM message WHERE channel_id=?",
     ).get(channel.id).count),
+    memberCount: Number(db.prepare(
+      `SELECT COUNT(*) AS count FROM channel_member cm JOIN member m ON m.id=cm.member_id
+       WHERE cm.channel_id=? AND cm.left_at IS NULL AND m.deleted_at IS NULL`,
+    ).get(channel.id).count),
+    taskStats: (() => {
+      const row = db.prepare(
+        `SELECT COUNT(*) AS total,
+                COALESCE(SUM(CASE WHEN status='in_review' THEN 1 ELSE 0 END),0) AS inReview
+         FROM task WHERE channel_id=? AND deleted_at IS NULL`,
+      ).get(channel.id);
+      return { total: Number(row.total), inReview: Number(row.inReview) };
+    })(),
     fileCount: countChannelFiles(db, channel.id, humanId),
     lastMessage: lastMessagePreview(db, channel.id),
   };
@@ -425,6 +457,21 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
       if (payload?.parentChannelId !== channel.id) return;
       writeSse(res, "thread.replies.changed", payload);
     };
+    // 任务板失效信号：同样不携 SSE id，任务板收到后重拉列表/详情。
+    const onTaskChanged = (payload) => {
+      if (payload?.channelId !== channel.id && payload?.parentChannelId !== channel.id) return;
+      writeSse(res, "task.changed", payload);
+    };
+    // 成员资格变更：被移除/主动退出者的流收到该帧后立即清频道视图与列表项。
+    const onMembership = (payload) => {
+      if (payload?.memberId !== humanId) return;
+      writeSse(res, "channel.membership", payload);
+    };
+    // 频道成员增删的广播失效信号：所有订阅者刷新频道列表以更新人数。
+    const onMembersChanged = (payload) => {
+      if (payload?.channelId !== channel.id && payload?.parentChannelId !== channel.id) return;
+      writeSse(res, "channel.members.changed", payload);
+    };
     const onStatus = (status) => {
       if (ownAgents.has(status?.agentId)) writeSse(res, "agent.status", status);
     };
@@ -455,6 +502,9 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
       hub.events.off("message.created", onMessage);
       hub.events.off("files.changed", onFilesChanged);
       hub.events.off("thread.replies.changed", onThreadReplies);
+      hub.events.off("task.changed", onTaskChanged);
+      hub.events.off("channel.membership", onMembership);
+      hub.events.off("channel.members.changed", onMembersChanged);
       hub.events.off("agent.status", onStatus);
       hub.events.off("agent.activity", onActivity);
       hub.events.off("machine.status", onMachineStatus);
@@ -466,6 +516,9 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
     hub.events.on("message.created", onMessage);
     hub.events.on("files.changed", onFilesChanged);
     hub.events.on("thread.replies.changed", onThreadReplies);
+    hub.events.on("task.changed", onTaskChanged);
+    hub.events.on("channel.membership", onMembership);
+    hub.events.on("channel.members.changed", onMembersChanged);
     hub.events.on("agent.status", onStatus);
     hub.events.on("agent.activity", onActivity);
     hub.events.on("machine.status", onMachineStatus);
@@ -537,6 +590,47 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
     res.once("close", cleanup);
     if (board) board.snapshot();
     else onBoard(emptyBoardPayload());
+  }
+
+  // 任务板失效信号：携带任务所属频道，前端据此刷新列表与详情。
+  function emitTaskChanged(task, parentChannelId = null) {
+    hub.events.emit("task.changed", {
+      channelId: task.channel_id,
+      parentChannelId,
+      taskNumber: Number(task.task_number),
+      status: task.status,
+      updatedAt: task.updated_at,
+    });
+  }
+
+  // 评审回执落在任务 Thread：验收不 @ 人；打回 @ 当前 assignee 并 fanout 唤醒 Agent。
+  async function appendTaskReviewReceipt(task, { reviewer, decision, reason }) {
+    const anchor = getMessageById(db, task.message_id);
+    const thread = anchor?.thread_id ? getChannelById(db, anchor.thread_id) : null;
+    if (!thread || thread.kind !== "thread") return null;
+    const number = Number(task.task_number);
+    const reviewerName = reviewer.display_name || reviewer.name;
+    const mentionIds = decision === "reject" && task.claimed_by_type === "agent" && task.claimed_by_id
+      ? [task.claimed_by_id]
+      : undefined;
+    const content = decision === "accept"
+      ? `✅ 任务 #${number} 已验收通过（@${reviewerName}）`
+      : `↩️ 任务 #${number} 被打回（@${reviewerName}）：${reason}`;
+    const { message } = appendMessage(db, {
+      channelId: thread.id,
+      senderId: reviewer.id,
+      senderType: "human",
+      content,
+      threadId: thread.id,
+      rootMessageId: thread.root_message_id,
+      mentionIds,
+    });
+    if (mentionIds?.length) {
+      await fanout(message);
+    } else {
+      hub.noteMessage(message);
+    }
+    return message;
   }
 
   const handle = async function handleHumanApi(req, res, url, rawBody) {
@@ -778,7 +872,10 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
         if (!agent) badRequest("agent_not_found", "agent does not exist");
         setChannelAgentMembership(channel, agent.id, true);
       }
-      json(res, 200, { agents: channelAgentViews(channel.id) });
+      json(res, 200, {
+        agents: channelAgentViews(channel.id),
+        humans: ["public", "private"].includes(channel.kind) ? humanChannelMembers(db, channel) : [],
+      });
       return true;
     }
 
@@ -801,6 +898,177 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
       setChannelAgentMembership(channel, agent.id, false);
       json(res, 200, { agents: channelAgentViews(channel.id) });
       return true;
+    }
+
+    const taskRouteMatch = url.pathname.match(/^\/api\/channels\/([^/]+)\/tasks(?:\/(.*))?$/);
+    if (taskRouteMatch) {
+      const channel = getChannelById(db, decodeURIComponent(taskRouteMatch[1]));
+      if (!channel || channel.archived_at) {
+        json(res, 404, { code: "channel_not_found" });
+        return true;
+      }
+      const human = getMemberById(db, humanId);
+      assertChannelMember(db, channel.id, human.id);
+      const actor = actorFromMember(human, { accountRole: req.ctx?.role || "member" });
+      const rest = taskRouteMatch[2] || "";
+
+      const numberValue = (value) => {
+        const number = Number(value);
+        if (!Number.isInteger(number) || number <= 0) {
+          badRequest("invalid_task_number", "task number must be a positive integer");
+        }
+        return number;
+      };
+      const requireTask = (number) => {
+        const task = getTaskByNumber(db, channel.id, number);
+        if (!task) requestError(404, "task_not_found", `task #${number} does not exist in this channel`);
+        return task;
+      };
+      const requireBody = () => {
+        const body = parseJson(rawBody);
+        if (!body || typeof body !== "object") badRequest("invalid_body", "request body must be a JSON object");
+        return body;
+      };
+
+      if (rest === "" && req.method === "GET") {
+        const status = url.searchParams.get("status") || null;
+        if (status && status !== "all" && !TASK_STATUSES.includes(status)) {
+          badRequest("invalid_task_status", `status must be all or one of ${TASK_STATUSES.join(", ")}`);
+        }
+        const tasks = listChannelTasks(db, channel.id, status)
+          .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+        json(res, 200, {
+          tasks: tasks.map((task) => taskEnvelope(db, task, { viewerId: human.id, channel })),
+          stats: {
+            inReview: tasks.filter((task) => task.status === "in_review").length,
+            total: tasks.length,
+          },
+        });
+        return true;
+      }
+
+      if (rest === "from-message" && req.method === "POST") {
+        const body = requireBody();
+        const messageId = typeof body.messageId === "string" ? body.messageId.trim() : "";
+        if (!messageId) badRequest("message_required", "messageId is required");
+        const message = getMessageById(db, messageId);
+        if (!message || message.channel_id !== channel.id) {
+          json(res, 404, { code: "message_not_found" });
+          return true;
+        }
+        const existing = getTaskByMessage(db, message.id);
+        if (existing) {
+          json(res, 200, {
+            existing: true,
+            task: taskEnvelope(db, existing, { viewerId: human.id, channel }),
+          });
+          return true;
+        }
+        const result = createTaskFromMessage(db, { channel, message, actor });
+        emitTaskChanged(result.task, channel.kind === "thread" ? channel.parent_channel_id : null);
+        json(res, 201, {
+          existing: false,
+          task: taskEnvelope(db, result.task, { viewerId: human.id, channel }),
+        });
+        return true;
+      }
+
+      const subMatch = rest.match(/^(\d+)(?:\/(claim|unclaim|assign|status|review|reopen))?$/);
+      if (!subMatch) return false;
+      const taskNumber = numberValue(subMatch[1]);
+      const action = subMatch[2] || null;
+      const parentChannelId = channel.kind === "thread" ? channel.parent_channel_id : null;
+
+      if (!action && req.method === "GET") {
+        const task = requireTask(taskNumber);
+        json(res, 200, {
+          task: taskEnvelope(db, task, { viewerId: human.id, channel }),
+          events: taskHistory(db, task).events,
+        });
+        return true;
+      }
+
+      if (!action && req.method === "DELETE") {
+        deleteTask(db, { channel, taskNumber, actor });
+        const task = getTaskByNumber(db, channel.id, taskNumber);
+        emitTaskChanged(task, parentChannelId);
+        json(res, 200, { ok: true, taskNumber });
+        return true;
+      }
+
+      if (action === "claim" && req.method === "POST") {
+        const task = requireTask(taskNumber);
+        const result = claimTask(db, { task, actor });
+        const current = getTaskByNumber(db, channel.id, taskNumber);
+        emitTaskChanged(current, parentChannelId);
+        json(res, 200, {
+          ...result,
+          task: taskEnvelope(db, current, { viewerId: human.id, channel }),
+        });
+        return true;
+      }
+
+      if (action === "unclaim" && req.method === "POST") {
+        unclaimTask(db, { channel, taskNumber, actor });
+        const task = getTaskByNumber(db, channel.id, taskNumber);
+        emitTaskChanged(task, parentChannelId);
+        json(res, 200, { ok: true, taskNumber, task: taskEnvelope(db, task, { viewerId: human.id, channel }) });
+        return true;
+      }
+
+      if (action === "assign" && req.method === "POST") {
+        const body = requireBody();
+        const assignee = body.assignee === undefined ? null : body.assignee;
+        if (assignee !== null && typeof assignee !== "string") {
+          badRequest("invalid_assignee", "assignee must be an @handle or null");
+        }
+        const result = assignTask(db, { channel, taskNumber, assignee, actor });
+        const task = getTaskByNumber(db, channel.id, taskNumber);
+        emitTaskChanged(task, parentChannelId);
+        json(res, 200, { ...result, task: taskEnvelope(db, task, { viewerId: human.id, channel }) });
+        return true;
+      }
+
+      if (action === "status" && req.method === "POST") {
+        const body = requireBody();
+        const result = updateTaskStatus(db, {
+          channel, taskNumber, status: body.status, comment: body.comment, actor,
+        });
+        const task = getTaskByNumber(db, channel.id, taskNumber);
+        emitTaskChanged(task, parentChannelId);
+        json(res, 200, { ...result, task: taskEnvelope(db, task, { viewerId: human.id, channel }) });
+        return true;
+      }
+
+      if (action === "review" && req.method === "POST") {
+        const body = requireBody();
+        const result = reviewTask(db, {
+          channel, taskNumber, decision: body.decision, reason: body.reason, comment: body.comment, actor,
+        });
+        const receipt = await appendTaskReviewReceipt(result.task, {
+          reviewer: human, decision: body.decision, reason: result.reason,
+        });
+        emitTaskChanged(result.task, parentChannelId);
+        json(res, 200, {
+          ok: true,
+          decision: body.decision,
+          task: taskEnvelope(db, result.task, { viewerId: human.id, channel }),
+          event: result.event,
+          receipt: receipt ? toHumanMessage(db, receipt) : null,
+        });
+        return true;
+      }
+
+      if (action === "reopen" && req.method === "POST") {
+        const body = requireBody();
+        reopenTask(db, { channel, taskNumber, reason: body.reason, actor });
+        const task = getTaskByNumber(db, channel.id, taskNumber);
+        emitTaskChanged(task, parentChannelId);
+        json(res, 200, { ok: true, taskNumber, task: taskEnvelope(db, task, { viewerId: human.id, channel }) });
+        return true;
+      }
+
+      return false;
     }
 
     const dmMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/dm$/);

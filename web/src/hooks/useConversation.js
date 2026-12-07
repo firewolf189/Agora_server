@@ -35,7 +35,7 @@ export function mergeMessages(current, incoming) {
   return [...byId.values()].sort((left, right) => left.seq - right.seq)
 }
 
-export function useConversation(channelId, { onMessage, onAgentEvent, onFilesChanged } = {}) {
+export function useConversation(channelId, { onMessage, onAgentEvent, onFilesChanged, onTaskChanged, onMembership, onMembersChanged } = {}) {
   const { t } = useI18n()
   const [loadedChannelId, setLoadedChannelId] = useState(null)
   const [messages, setMessages] = useState([])
@@ -51,11 +51,11 @@ export function useConversation(channelId, { onMessage, onAgentEvent, onFilesCha
   const [fanoutByMessage, setFanoutByMessage] = useState({})
   const idempotencyKeys = useRef(new Map())
   const channelRef = useRef(channelId)
-  const callbacks = useRef({ onMessage, onAgentEvent, onFilesChanged })
+  const callbacks = useRef({ onMessage, onAgentEvent, onFilesChanged, onTaskChanged, onMembership, onMembersChanged })
 
   useEffect(() => {
     channelRef.current = channelId
-    callbacks.current = { onMessage, onAgentEvent, onFilesChanged }
+    callbacks.current = { onMessage, onAgentEvent, onFilesChanged, onTaskChanged, onMembership, onMembersChanged }
   })
 
   useEffect(() => {
@@ -94,6 +94,11 @@ export function useConversation(channelId, { onMessage, onAgentEvent, onFilesCha
         source.addEventListener('files.changed', (event) => {
           if (!cancelled) callbacks.current.onFilesChanged?.(JSON.parse(event.data))
         })
+        // Task mutations carry no payload the client can merge safely, so the
+        // board treats this as an invalidation signal and refetches.
+        source.addEventListener('task.changed', (event) => {
+          if (!cancelled) callbacks.current.onTaskChanged?.(JSON.parse(event.data))
+        })
         // Thread replies never appear here either: the server pushes the
         // authoritative reply count so the root message badge stays live.
         source.addEventListener('thread.replies.changed', (event) => {
@@ -104,6 +109,14 @@ export function useConversation(channelId, { onMessage, onAgentEvent, onFilesCha
               ? { ...message, replyCount: payload.replyCount, threadId: message.threadId || payload.threadId }
               : message
           )))
+        })
+        // 自己被移出频道/主动退群：立即清空当前频道视图。
+        source.addEventListener('channel.membership', (event) => {
+          if (!cancelled) callbacks.current.onMembership?.(JSON.parse(event.data))
+        })
+        // 成员增减：所有订阅者刷新频道列表，成员数（人 + Agent）保持实时。
+        source.addEventListener('channel.members.changed', (event) => {
+          if (!cancelled) callbacks.current.onMembersChanged?.(JSON.parse(event.data))
         })
       })
       .catch((reason) => {

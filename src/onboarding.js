@@ -71,15 +71,14 @@ export const TEMPLATES = {
   T3: {
     key: "T3",
     title: "定时任务",
-    description: "日报员按定时任务每天汇总进展，适合养成固定节奏。",
+    description: "用提醒给频道设置周期性任务，例如每天 20:00 让 Agent 汇总当天进展",
     channelName: "示例日报",
-    channelDescription: "示例：日报员每天定时汇总本频道进展",
+    channelDescription: "示例：用提醒让日报员按固定节奏汇总本频道进展",
     agents: [
-      { name: "reporter", displayName: "日报员", description: "负责汇总频道当天进展，按提醒定时产出日报。" },
+      { name: "reporter", displayName: "日报员", description: "负责汇总频道当天进展，按提醒产出日报。" },
     ],
     seeds: [
-      { by: 0, content: "大家好，我是日报员，每天 20:00 会汇总本频道当天的进展，生成一份日报。" },
-      { by: 0, content: "定时已就绪：每天 20:00 自动生成日报。想调整时间或内容，直接 @我。" },
+      { by: 0, content: "帮我为这个频道设置一个每天 20:00 的提醒：汇总当天进展" },
     ],
   },
 };

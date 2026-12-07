@@ -67,7 +67,9 @@ export default function ConversationList({
             </span>
             <span className="conversation-meta">
               <span className="conversation-time">{listTime(channel.lastMessage?.at, language)}</span>
-              <span className="channel-count">{channel.messageCount}</span>
+              <span className="channel-count" title={t('Members {count}', { count: channel.memberCount ?? 0 })}>
+                {channel.memberCount ?? channel.messageCount}
+              </span>
             </span>
           </button>
         ))}

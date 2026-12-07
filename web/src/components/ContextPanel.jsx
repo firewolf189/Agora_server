@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import Conversation from './Conversation.jsx'
 import ChannelFilesPanel from './ChannelFilesPanel.jsx'
+import TaskBoardPanel from './TaskBoardPanel.jsx'
 import AgentDetails from './AgentDetails.jsx'
+import InviteDialog from './InviteDialog.jsx'
 import { api } from '../api.js'
 import { useConversation } from '../hooks/useConversation.js'
 import { agentDisplayName } from '../presence.js'
@@ -29,8 +31,14 @@ export default function ContextPanel({
   onAgentEvent,
   onSent,
   onChannelAgentsChange,
+  onChannelHumansChange,
   scrollPositions,
   filesRevision = 0,
+  tasksRevision = 0,
+  taskFocus = null,
+  onTaskChanged,
+  onTaskLocateMessage,
+  onOpenTask = null,
   onLocateFile,
   locate = null,
   onOpenAgent = null,
@@ -39,6 +47,8 @@ export default function ContextPanel({
   const [candidate, setCandidate] = useState('')
   const [membershipBusy, setMembershipBusy] = useState('')
   const [membershipError, setMembershipError] = useState('')
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [confirmRemove, setConfirmRemove] = useState(null)
   const threadId = panel.type === 'thread' ? panel.channelId : null
   const thread = channels.find((channel) => channel.id === threadId)
   const parent = channels.find((channel) => channel.id === thread?.parentChannelId)
@@ -52,18 +62,30 @@ export default function ContextPanel({
   const filesChannel = panel.type === 'files'
     ? channels.find((channel) => channel.id === panel.channelId)
     : null
+  const tasksChannel = panel.type === 'tasks'
+    ? channels.find((channel) => channel.id === panel.channelId)
+    : null
   const title = panel.type === 'thread'
     ? `${t('Thread')} ${thread?.shortId || ''}`
     : panel.type === 'agents' ? t('Channel agents')
-      : panel.type === 'files' ? t('Files') : t('Agent details')
+      : panel.type === 'files' ? t('Files')
+        : panel.type === 'tasks' ? t('Tasks') : t('Agent details')
   const subtitle = panel.type === 'thread'
     ? `#${parent?.name || 'channel'}`
     : panel.type === 'agents'
       ? `#${managedChannel?.name || 'channel'} · ${t('only members receive messages')}`
       : panel.type === 'files'
         ? `${filesChannel?.kind === 'dm' ? '@' : '#'}${filesChannel?.name || 'channel'} · ${t('Includes files shared in task threads')}`
-        : t('Runtime and connection')
+        : panel.type === 'tasks'
+          ? `#${tasksChannel?.name || 'channel'} · ${t('{count} waiting for acceptance', { count: tasksChannel?.taskStats?.inReview || 0 })}`
+          : t('Runtime and connection')
   const availableAgents = agents.filter((agent) => !channelAgents.some((member) => member.id === agent.id))
+  const inviteVisible = Boolean(managedChannel && !managedChannel.system
+    && ['public', 'private'].includes(managedChannel.kind))
+  const isManager = Boolean(currentUser && (currentUser.role === 'admin'
+    || (managedChannel?.ownerId && managedChannel.ownerId === currentUser.id)))
+  const removableHumans = channelHumans.filter((human) => human.accountId
+    && human.id !== currentUser?.id && human.role !== 'owner')
 
   async function updateMembership(agentId, included) {
     if (!managedChannel || managedChannel.system || membershipBusy) return
@@ -83,6 +105,24 @@ export default function ContextPanel({
     }
   }
 
+  async function removeHuman(human) {
+    if (!managedChannel || membershipBusy) return
+    setMembershipBusy(human.accountId)
+    setMembershipError('')
+    try {
+      const result = await api(
+        `/api/channels/${encodeURIComponent(managedChannel.id)}/members/${encodeURIComponent(human.accountId)}`,
+        { method: 'DELETE', body: JSON.stringify({ reason: `removed by ${currentUser?.displayName || currentUser?.name || 'owner'}` }) },
+      )
+      onChannelHumansChange?.(managedChannel.id, result.humans || [])
+      setConfirmRemove(null)
+    } catch (reason) {
+      setMembershipError(reason.message)
+    } finally {
+      setMembershipBusy('')
+    }
+  }
+
   return (
     <aside className="context-panel" aria-label={title}>
       <header className="context-header">
@@ -95,7 +135,8 @@ export default function ContextPanel({
             conversation={conversation} draft={drafts[thread.id] || ''} onDraftChange={(value) => onDraftChange(thread.id, value)}
             mentions={mentionsByChannel[thread.id] || []}
             onMentionsChange={(mentions) => onMentionsChange((current) => ({ ...current, [thread.id]: mentions }))}
-            onSent={onSent} scrollPositions={scrollPositions} locate={locate} onOpenAgent={onOpenAgent} />
+            onSent={onSent} scrollPositions={scrollPositions} locate={locate} onOpenAgent={onOpenAgent}
+            onOpenTask={onOpenTask} />
         </div>
       )}
       {panel.type === 'thread' && !thread && <div className="empty-state">{t('Loading thread…')}</div>}
@@ -106,9 +147,55 @@ export default function ContextPanel({
             : <div className="empty-state">{t('Loading files…')}</div>}
         </div>
       )}
+      {panel.type === 'tasks' && (
+        <div className="context-scroll">
+          {tasksChannel
+            ? <TaskBoardPanel key={`${tasksChannel.id}|${taskFocus?.nonce || 0}`} channel={tasksChannel} currentUser={currentUser}
+              revision={tasksRevision} focusTaskNumber={taskFocus?.channelId === tasksChannel.id ? taskFocus.taskNumber : null}
+              onChanged={onTaskChanged} onLocateMessage={onTaskLocateMessage} />
+            : <div className="empty-state">{t('Loading tasks…')}</div>}
+        </div>
+      )}
       {panel.type === 'agents' && (
         <div className="context-scroll">
           {managedChannel?.system && <p className="membership-system-note">{t('#ALL includes every active agent automatically. Membership cannot be edited.')}</p>}
+          {inviteVisible && isManager && (
+            <section className="invite-section" aria-label={t('Invite people')}>
+              <button type="button" className="primary-action" onClick={() => setInviteOpen(true)}>{t('Invite people')}</button>
+              <p>{t('Invitees will see all messages posted before they join.')}</p>
+            </section>
+          )}
+          <section className="human-group" aria-label={t('Humans')}>
+            <h3>{t('Humans ({count})', { count: channelHumans.length })}</h3>
+            <ul className="human-list">
+              {channelHumans.map((human) => (
+                <li key={human.accountId || human.id || human.name} className="human-row">
+                  <div className="human-row-main">
+                    <strong>{human.displayName || human.name}</strong>
+                    <span className={`member-role member-role-${human.role || 'member'}`}>
+                      {human.role === 'owner' ? t('Owner') : t('Channel member')}
+                    </span>
+                  </div>
+                  {human.joinedAt && <small>{t('Joined {date}', { date: new Date(human.joinedAt).toLocaleDateString('zh-CN') })}</small>}
+                  {isManager && removableHumans.some((removable) => removable === human) && (
+                    confirmRemove === human.accountId ? (
+                      <div className="human-remove-confirm">
+                        <span>{t('Remove {name} from this channel?', { name: human.displayName || human.name })}</span>
+                        <button type="button" className="danger-action" disabled={membershipBusy === human.accountId}
+                          onClick={() => removeHuman(human)}>
+                          {membershipBusy === human.accountId ? t('Removing…') : t('Confirm remove')}
+                        </button>
+                        <button type="button" className="secondary-action" onClick={() => setConfirmRemove(null)}>{t('Cancel')}</button>
+                      </div>
+                    ) : (
+                      <button type="button" className="secondary-action" onClick={() => setConfirmRemove(human.accountId)}>{t('Remove')}</button>
+                    )
+                  )}
+                </li>
+              ))}
+              {!channelHumans.length && <li className="empty-state">{t('No humans in this channel yet.')}</li>}
+            </ul>
+          </section>
           {!managedChannel?.system && <section className="membership-manager" aria-label={t('Manage channel agents')}>
             <label htmlFor="channel-agent-candidate">{t('Agent to add')}</label>
             <div className="membership-add-row">
@@ -138,6 +225,9 @@ export default function ContextPanel({
           boardAgent={boardAgents.find((item) => item.id === selectedAgent?.id)} nowMs={boardNowMs} />
         <div className="protocol-note"><strong>{t('Delivery states')}</strong><p>{t('Queued means the daemon is offline. Accepted is a daemon ACK, not proof that the agent has read the message.')}</p></div>
       </div>}
+      {inviteOpen && managedChannel && (
+        <InviteDialog channel={managedChannel} onClose={() => setInviteOpen(false)} />
+      )}
     </aside>
   )
 }

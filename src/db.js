@@ -753,6 +753,33 @@ export function migrate(db) {
       version = 20;
     } catch (error) { db.exec("ROLLBACK"); throw error; }
   }
+
+  if (version < 21) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      // 群聊邀请人类：邀请链接只存 token 哈希；创建/撤销/移除审计复用
+      // admin_audit，不另建审计表。回滚代码即可，空表无副作用。
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS channel_invite (
+          id            TEXT PRIMARY KEY,
+          channel_id    TEXT NOT NULL,
+          token_hash    TEXT NOT NULL UNIQUE,
+          created_by_id TEXT NOT NULL,
+          note          TEXT,
+          created_at    TEXT NOT NULL,
+          expires_at    TEXT NOT NULL,
+          max_uses      INTEGER,
+          used_count    INTEGER NOT NULL DEFAULT 0,
+          revoked_at    TEXT,
+          last_used_at  TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_channel_invite_channel ON channel_invite(channel_id, created_at);
+      `);
+      db.exec("PRAGMA user_version = 21");
+      db.exec("COMMIT");
+      version = 21;
+    } catch (error) { db.exec("ROLLBACK"); throw error; }
+  }
 }
 
 export function normalizeMentionKey(value) {

@@ -23,5 +23,6 @@ const { count } = await buildDocsSite({
   docs,
   outDir: OUT,
   logoSource: path.join(ROOT, "landing", "assets", "logo.png"),
+  assetsSource: path.join(ROOT, "DOC", "assets"),
 });
 console.log(`[docs] index.html + ${count} 篇文档已产出到 docs-dist/`);

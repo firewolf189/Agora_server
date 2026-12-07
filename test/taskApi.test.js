@@ -157,6 +157,7 @@ test("claiming is exclusive and a conflict carries the evidence the CLI renders"
   assert.equal(listed.status, 200);
   assert.equal(listed.body.scope, "channel");
   assert.equal(listed.body.tasks[0].claimedByName, "fin_rd");
+  assert.equal(listed.body.tasks[0].claimedByDisplayName, "开发工程师");
   assert.equal(listed.body.tasks[0].revision, 1);
   assert.deepEqual(listed.body.pagination, { mode: "complete", truncated: false });
 });
@@ -336,14 +337,39 @@ test("amend and history keep a complete, attributable audit trail", async (t) =>
 });
 
 test("deleting is soft, restricted, and never reuses a task number", async (t) => {
-  const { app, base, channel, owner, worker, other } = await setup(t);
+  const { app, base, channel, owner, worker } = await setup(t);
+  // 外部人类的 Agent：既不是创建者，也不属于频道 owner 的域。
+  const outsiderHuman = upsertMember(app.db, { kind: "human", name: "outsider", displayName: "外部用户" });
+  const outsiderAgent = upsertMember(app.db, {
+    kind: "agent", name: "fin_ext", displayName: "外部工程师", creatorId: outsiderHuman.id,
+  });
+  const outsiderAgent2 = upsertMember(app.db, {
+    kind: "agent", name: "fin_ext2", displayName: "外部测试", creatorId: outsiderHuman.id,
+  });
+  addChannelMember(app.db, channel.id, outsiderHuman.id);
+  addChannelMember(app.db, channel.id, outsiderAgent.id);
+  addChannelMember(app.db, channel.id, outsiderAgent2.id);
   await createTasks(base, owner, channel.name, [{ title: "一号" }, { title: "二号" }]);
+  // 外部成员按名字解析频道会落在 owner 作用域外，这里按频道 ID 访问。
+  const claimed = await call(base, "/internal/agent-api/tasks/claim", {
+    method: "POST", agent: outsiderAgent, body: { channel: channel.id, task_numbers: [1] },
+  });
+  assert.equal(claimed.status, 200);
+
+  // 收紧了：assignee 不再能删任务（TD 兼容回归四条之一）。
+  const assignee = await call(base, "/internal/agent-api/tasks/delete", {
+    method: "POST", agent: outsiderAgent, body: { channel: channel.id, task_number: 1 },
+  });
+  assert.equal(assignee.status, 403);
+  assert.equal(assignee.body.code, "task_delete_forbidden");
+
   const forbidden = await call(base, "/internal/agent-api/tasks/delete", {
-    method: "POST", agent: other, body: { channel: "#坦克大战", task_number: 1 },
+    method: "POST", agent: outsiderAgent2, body: { channel: channel.id, task_number: 1 },
   });
   assert.equal(forbidden.status, 403);
   assert.equal(forbidden.body.code, "task_delete_forbidden");
 
+  // 频道 owner 域的 Agent（其创建者即 owner）可删任意任务。
   const deleted = await call(base, "/internal/agent-api/tasks/delete", {
     method: "POST", agent: owner, body: { channel: "#坦克大战", task_number: 1 },
   });

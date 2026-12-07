@@ -1,6 +1,6 @@
 import { config } from "./config.js";
 import { validUnicodeName } from "./nameRules.js";
-import { now, withTransaction } from "./db.js";
+import { now, normalizeMentionKey, withTransaction } from "./db.js";
 import { isUuid, parseTarget, shortId, uuid } from "./ids.js";
 import { getMemberByHandle, getMemberById, listMembers } from "./members.js";
 
@@ -249,6 +249,29 @@ export function scopedMember(db, handle, ownerId) {
   // human 的 creator_id 为 NULL，只允许命中 sender 自己（人类间完全隔离）。
   const human = getMemberByHandle(db, handle, null);
   return human && human.kind === "human" && human.id === ownerId ? human : null;
+}
+
+// 共享群的任务指派解析：在频道活跃成员（人类/Agent 混排）中按 handle
+// 精确匹配；同名命中多个成员时抛出 409，交由调用方拒绝指派。
+export function channelMemberByHandle(db, channelId, handle) {
+  const key = normalizeMentionKey(handle);
+  if (!key) return null;
+  const rows = db.prepare(
+    `SELECT m.* FROM channel_member cm JOIN member m ON m.id = cm.member_id
+     WHERE cm.channel_id = ? AND cm.left_at IS NULL AND m.deleted_at IS NULL`,
+  ).all(channelId);
+  const matches = rows.filter((member) => (
+    normalizeMentionKey(member.name) === key
+    || normalizeMentionKey(member.display_name || "") === key
+    || normalizeMentionKey(member.mention_key || "") === key
+  ));
+  if (matches.length > 1) {
+    const error = new Error(`assignee @${handle} is ambiguous in this channel`);
+    error.statusCode = 409;
+    error.code = "ambiguous_assignee";
+    throw error;
+  }
+  return matches[0] || null;
 }
 
 export function resolveTarget(db, rawTarget, { senderId = null } = {}) {

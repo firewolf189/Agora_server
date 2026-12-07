@@ -14,6 +14,7 @@ const METRICS = {
     { date: '2026-12-07', registrations: 5, effective: 3, activated: 2 },
   ],
   activeUsers: 4,
+  tasks: { created: 7, accepted: 3 },
   retentionW4: { eligible: 1, retained: 1, pending: 2 },
   channels: [{ source: 'utm:zhihu', registrations: 5, effective: 3, activated: 2 }],
   countries: [{ country: 'CN', registrations: 5 }],
@@ -40,6 +41,8 @@ describe('MetricsView', () => {
     renderView()
     expect(await screen.findByText('运营看板')).toBeInTheDocument()
     expect((await screen.findAllByText('有效注册')).length).toBeGreaterThan(0)
+    expect(screen.getByText('本周任务创建数').closest('.metrics-card')).toHaveTextContent('7')
+    expect(screen.getByText('本周验收通过数').closest('.metrics-card')).toHaveTextContent('3')
     expect(screen.getByText('可评估 1 · 留存 1 · 未满 28 天 2')).toBeInTheDocument()
     expect(screen.getByText('utm:zhihu')).toBeInTheDocument()
     expect(screen.getByText('CN')).toBeInTheDocument()

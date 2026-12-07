@@ -1,4 +1,4 @@
-import { assertChannelMember, createThread, getChannelById, listChannelMembers, scopedMember } from "./channels.js";
+import { assertChannelMember, channelMemberByHandle, createThread, getChannelById, listChannelMembers } from "./channels.js";
 import { now, withTransaction } from "./db.js";
 import { formatTarget, uuid } from "./ids.js";
 import { getMemberById } from "./members.js";
@@ -19,13 +19,36 @@ function preview(content, limit = 80) {
   return text.length > limit ? `${text.slice(0, limit)}…` : text;
 }
 
-export function actorFromMember(member) {
+export function actorFromMember(member, extra = {}) {
   return {
     id: member.id,
     type: member.kind === "agent" ? "agent" : "user",
     name: member.name,
     displayName: member.display_name || member.name,
+    creatorId: member.creator_id || null,
+    ...extra,
   };
+}
+
+export function isServerAdmin(actor) {
+  return actor?.accountRole === "admin";
+}
+
+// Owner 以 channel.owner_id 为准；Agent 调用沿用其创建者的人类身份。
+export function actorCanManageChannel(channel, actor) {
+  if (!actor) return false;
+  if (isServerAdmin(actor)) return true;
+  if (!channel?.owner_id) return false;
+  if (actor.type === "agent") return Boolean(actor.creatorId) && actor.creatorId === channel.owner_id;
+  return actor.id === channel.owner_id;
+}
+
+function activeChannelMember(db, channelId, memberId) {
+  if (!memberId) return null;
+  return db.prepare(
+    `SELECT m.id FROM channel_member cm JOIN member m ON m.id=cm.member_id
+     WHERE cm.channel_id=? AND cm.member_id=? AND cm.left_at IS NULL AND m.deleted_at IS NULL`,
+  ).get(channelId, memberId) || null;
 }
 
 function actorName(db, id) {
@@ -86,6 +109,7 @@ export function listClaimedTasks(db, memberId, status = null) {
 
 export function taskEnvelope(db, task, { viewerId = null, channel = null } = {}) {
   const board = channel || getChannelById(db, task.channel_id);
+  const anchor = getMessageById(db, task.message_id);
   return {
     taskNumber: Number(task.task_number),
     status: task.status,
@@ -95,11 +119,16 @@ export function taskEnvelope(db, task, { viewerId = null, channel = null } = {})
     claimedById: task.claimed_by_id || null,
     claimedByType: task.claimed_by_type || null,
     claimedByName: actorName(db, task.claimed_by_id),
+    claimedByDisplayName: actorDisplayName(db, task.claimed_by_id),
     claimedAt: task.claimed_at || null,
+    assigneeLeft: Boolean(task.claimed_by_id) && !activeChannelMember(db, task.channel_id, task.claimed_by_id),
     createdById: task.created_by_id,
     createdByType: task.created_by_type,
     createdByName: actorName(db, task.created_by_id),
+    createdByDisplayName: actorDisplayName(db, task.created_by_id),
     messageId: task.message_id,
+    messageSeq: anchor ? Number(anchor.seq) : null,
+    messageDeleted: !anchor,
     channelRef: channelRef(db, board, viewerId),
     threadRef: taskThreadRef(db, task),
     isLegacy: Boolean(task.is_legacy),
@@ -257,8 +286,11 @@ export function createTask(db, { channel, actor, title, description = null, assi
   const cleanDescription = description == null ? null : String(description).slice(0, 50_000);
   let assigneeMember = null;
   if (assignee) {
+    if (!actorCanManageChannel(channel, actor)) {
+      taskError(403, "task_assign_forbidden", "only the channel owner or a server admin can assign tasks");
+    }
     const handle = String(assignee).trim().replace(/^@+/, "");
-    assigneeMember = scopedMember(db, handle, channel.owner_id ?? undefined);
+    assigneeMember = channelMemberByHandle(db, channel.id, handle);
     if (!assigneeMember) taskError(404, "assignee_not_found", `unknown assignee @${handle}`);
     assertChannelMember(db, channel.id, assigneeMember.id);
   }
@@ -374,6 +406,9 @@ export function unclaimTask(db, { channel, taskNumber, actor }) {
 }
 
 export function assignTask(db, { channel, taskNumber, assignee, expectedRevision = null, actor }) {
+  if (!actorCanManageChannel(channel, actor)) {
+    taskError(403, "task_assign_forbidden", "only the channel owner or a server admin can assign tasks");
+  }
   const task = requireTask(db, channel.id, taskNumber);
   if (expectedRevision != null && Number(expectedRevision) !== Number(task.revision)) {
     taskError(409, "revision_conflict", `task revision is ${task.revision}, expected ${expectedRevision}`);
@@ -381,7 +416,7 @@ export function assignTask(db, { channel, taskNumber, assignee, expectedRevision
   let member = null;
   if (assignee != null && String(assignee).trim()) {
     const handle = String(assignee).trim().replace(/^@+/, "");
-    member = scopedMember(db, handle, channel.owner_id ?? undefined);
+    member = channelMemberByHandle(db, channel.id, handle);
     if (!member) taskError(404, "assignee_not_found", `unknown assignee @${handle}`);
     assertChannelMember(db, channel.id, member.id);
   }
@@ -403,7 +438,7 @@ export function assignTask(db, { channel, taskNumber, assignee, expectedRevision
   return { ok: true, revision, assignee: member ? `@${member.name}` : null };
 }
 
-export function updateTaskStatus(db, { channel, taskNumber, status, actor }) {
+export function updateTaskStatus(db, { channel, taskNumber, status, comment = null, actor }) {
   if (!TASK_STATUSES.includes(status)) {
     taskError(400, "invalid_task_status", `status must be one of ${TASK_STATUSES.join(", ")}`);
   }
@@ -437,6 +472,13 @@ export function updateTaskStatus(db, { channel, taskNumber, status, actor }) {
       from: task.status,
       to: status,
     });
+    const conclusion = comment == null ? "" : String(comment).trim().slice(0, 10_000);
+    if (status === "in_review" && conclusion) {
+      appendEvent(db, task, "submitted", actor, {
+        taskNumber: Number(task.task_number),
+        conclusion,
+      });
+    }
   });
   return { ok: true, taskNumber: Number(task.task_number), status };
 }
@@ -466,10 +508,98 @@ export function amendTask(db, { channel, taskNumber, title, description, actor }
   });
 }
 
+// 验收判定 R1–R4（服务端写死，前端隐藏不作为安全边界）。
+function assertReviewAllowed(db, channel, task, actor) {
+  // R4：Agent 一律不能验收；本接口只接受人类 session，这里再兜一层。
+  if (actor?.type !== "user") {
+    taskError(403, "review_forbidden", "only a human can review a task");
+  }
+  // R1：提交者不能验收自己（含 admin）。
+  if (task.claimed_by_id && task.claimed_by_id === actor.id) {
+    taskError(403, "self_review_forbidden", "the submitter cannot review their own work");
+  }
+  // R2：人类创建的任务 → 创建者 / 频道 owner / 服务端 admin。
+  if (task.created_by_type !== "agent") {
+    if (isServerAdmin(actor) || actor.id === channel.owner_id || actor.id === task.created_by_id) return;
+    taskError(403, "review_forbidden", "only the creator, the channel owner, or a server admin can review this task");
+  }
+  // R3：Agent 创建的任务 → 任一人类频道成员（成员身份由路由层 assertChannelMember 保证）。
+}
+
+export function reviewTask(db, { channel, taskNumber, decision, reason = null, comment = null, actor }) {
+  if (!["accept", "reject"].includes(decision)) {
+    taskError(400, "invalid_review_decision", "decision must be accept or reject");
+  }
+  const task = requireTask(db, channel.id, taskNumber);
+  assertReviewAllowed(db, channel, task, actor);
+  if (task.status !== "in_review") {
+    taskError(409, "invalid_task_transition", "only tasks in review can be reviewed");
+  }
+  const cleanReason = reason == null ? null : String(reason).trim();
+  if (decision === "reject" && !cleanReason) {
+    taskError(400, "review_reason_required", "a reason is required when rejecting a task");
+  }
+  const cleanComment = comment == null ? null : String(comment).trim().slice(0, 10_000) || null;
+  const status = decision === "accept" ? "done" : "in_progress";
+  const reviewerName = actor.displayName || actor.name;
+  const event = withTransaction(db, () => {
+    const timestamp = now();
+    db.prepare("UPDATE task SET status=?,revision=revision+1,updated_at=? WHERE id=?")
+      .run(status, timestamp, task.id);
+    appendEvent(db, task, "status_changed", actor, {
+      taskNumber: Number(task.task_number),
+      from: task.status,
+      to: status,
+    });
+    return appendEvent(db, task, decision === "accept" ? "accepted" : "rejected", actor, {
+      taskNumber: Number(task.task_number),
+      reviewerName,
+      ...(decision === "reject" ? { reason: cleanReason } : {}),
+      ...(cleanComment ? { comment: cleanComment } : {}),
+    });
+  });
+  return {
+    task: getTaskByNumber(db, channel.id, taskNumber),
+    event,
+    status,
+    assigneeId: task.claimed_by_id || null,
+    assigneeType: task.claimed_by_type || null,
+    reason: cleanReason,
+  };
+}
+
+export function reopenTask(db, { channel, taskNumber, reason, actor }) {
+  if (!isServerAdmin(actor)) {
+    taskError(403, "reopen_forbidden", "only a server admin can reopen a completed task");
+  }
+  const task = requireTask(db, channel.id, taskNumber);
+  if (task.status !== "done") {
+    taskError(409, "invalid_task_transition", "only done tasks can be reopened");
+  }
+  const cleanReason = String(reason ?? "").trim();
+  if (!cleanReason) taskError(400, "reopen_reason_required", "a reason is required to reopen a task");
+  const event = withTransaction(db, () => {
+    const timestamp = now();
+    db.prepare("UPDATE task SET status='in_progress',revision=revision+1,updated_at=? WHERE id=?")
+      .run(timestamp, task.id);
+    appendEvent(db, task, "status_changed", actor, {
+      taskNumber: Number(task.task_number),
+      from: "done",
+      to: "in_progress",
+    });
+    return appendEvent(db, task, "reopened", actor, {
+      taskNumber: Number(task.task_number),
+      reason: cleanReason,
+    });
+  });
+  return { task: getTaskByNumber(db, channel.id, taskNumber), event };
+}
+
 export function deleteTask(db, { channel, taskNumber, actor }) {
   const task = requireTask(db, channel.id, taskNumber);
-  if (task.created_by_id !== actor.id && task.claimed_by_id !== actor.id) {
-    taskError(403, "task_delete_forbidden", "only the creator or the assignee can delete this task");
+  const creatorCanDelete = task.created_by_id === actor.id && task.status === "todo";
+  if (!creatorCanDelete && !actorCanManageChannel(channel, actor)) {
+    taskError(403, "task_delete_forbidden", "only the creator (before work starts), the channel owner, or a server admin can delete this task");
   }
   withTransaction(db, () => {
     const timestamp = now();

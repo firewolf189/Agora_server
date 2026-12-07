@@ -9,6 +9,8 @@ import AgentActivityStrip from './components/AgentActivityStrip.jsx'
 import AuthView from './components/AuthView.jsx'
 import ChatView from './components/ChatView.jsx'
 import DeviceApprovalsDialog from './components/DeviceApprovalsDialog.jsx'
+import JoinChannelView from './components/JoinChannelView.jsx'
+import { readJoinToken } from './joinToken.js'
 import { MachinesView } from './components/MachinesView.jsx'
 import OnboardingView from './components/OnboardingView.jsx'
 import RemindersView from './components/RemindersView.jsx'
@@ -34,6 +36,9 @@ function readDeviceCode() {
   return code
 }
 const INITIAL_DEVICE_CODE = readDeviceCode()
+// 邀请链接 /app/join/<token>：模块级读取，登录/注册完成后仍停留在该地址，
+// AuthGate 认证通过后直接渲染加入页。
+const INITIAL_JOIN_TOKEN = readJoinToken()
 
 // Session gate: the workspace (and its SSE streams) only mounts after the
 // server confirms a session. Any later 401 drops back to the sign-in screen.
@@ -64,6 +69,9 @@ function AuthGate() {
   }
   if (state.status === 'login') {
     return <AuthView onAuthenticated={(user, meta) => setState({ status: 'ready', user, freshSignup: Boolean(meta?.freshSignup) })} />
+  }
+  if (INITIAL_JOIN_TOKEN) {
+    return <JoinChannelView token={INITIAL_JOIN_TOKEN} onDone={() => window.location.assign(import.meta.env.BASE_URL || '/app/')} />
   }
   return <Workspace currentUser={state.user} freshSignup={state.freshSignup} onLogout={() => setState({ status: 'login', user: null })} />
 }

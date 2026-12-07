@@ -17,7 +17,7 @@ vi.mock('../hooks/useConversation.js', () => ({
 }))
 
 const general = {
-  id: 'general', name: 'ALL', kind: 'public', messageCount: 2, system: true, editable: false,
+  id: 'general', name: 'ALL', kind: 'public', messageCount: 2, memberCount: 3, system: true, editable: false,
   lastMessage: { preview: 'hello', senderName: 'Coder', attachmentCount: 0, at: '2026-01-01T00:00:00Z' },
 }
 const coderDm = { id: 'dm-coder', name: 'coder', kind: 'dm', messageCount: 1, peer: { id: 'coder', name: 'coder', displayName: 'Coder' } }
@@ -82,5 +82,25 @@ describe('mobile chat navigation', () => {
     expect(container.querySelector('.channel-sidebar')).toBeInTheDocument()
     expect(container.querySelector('.chat-main')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Back to conversations' })).not.toBeInTheDocument()
+  })
+
+  it('hides channel settings from members who do not own the channel', () => {
+    stubMatchMedia(false)
+    const owned = { id: 'team', name: 'team', kind: 'public', messageCount: 0, memberCount: 1, system: false, editable: true, ownerId: 'someone-else' }
+    const first = renderChatView({ channels: [general, owned], selectedChannelId: 'team' })
+    expect(screen.queryByRole('button', { name: 'Channel settings' })).not.toBeInTheDocument()
+    first.unmount()
+    renderChatView({
+      channels: [general, { ...owned, ownerId: 'h-1' }], selectedChannelId: 'team',
+    })
+    expect(screen.getByRole('button', { name: 'Channel settings' })).toBeInTheDocument()
+  })
+
+  it('shows the member count (humans + agents) in the header and channel list', () => {
+    stubMatchMedia(false)
+    const { container } = renderChatView()
+    expect(screen.getByText(/Humans and agents, one conversation · Members 3/)).toBeInTheDocument()
+    const sidebarCounts = [...container.querySelectorAll('.channels-section .channel-count')]
+    expect(sidebarCounts.map((node) => node.textContent.trim())).toEqual(['3'])
   })
 })

@@ -530,7 +530,7 @@ describe('chat workspace', () => {
     const backend = createBackend()
     const channel = {
       ...general, id: 'channel-edit', name: 'research', target: '#research', description: '',
-      messageCount: 0, seq: 0, system: false, editable: true,
+      messageCount: 0, seq: 0, system: false, editable: true, ownerId: 'human',
     }
     backend.state.channels.push(channel)
     backend.state.channelMembers.set(channel.id, ['coder', 'planner'])

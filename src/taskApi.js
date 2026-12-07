@@ -101,7 +101,11 @@ export function createTaskApi({ db, hub, fanout }) {
       json(res, 401, { code: "unauthenticated", message: "unknown agent credential" });
       return true;
     }
-    const actor = actorFromMember(agent);
+    // Agent 以创建者的账号身份行事：owner/admin 校验在 tasks.js 内统一执行。
+    const creatorRole = agent.creator_id
+      ? db.prepare("SELECT role FROM account WHERE id=?").get(agent.creator_id)?.role
+      : null;
+    const actor = actorFromMember(agent, { accountRole: creatorRole || "member" });
 
     try {
       if (path === "/tasks" && req.method === "GET") {
@@ -272,6 +276,7 @@ export function createTaskApi({ db, hub, fanout }) {
           channel,
           taskNumber: taskNumberValue(body?.task_number),
           status: body?.status,
+          comment: body?.comment,
           actor,
         });
         json(res, 200, { ok: true, taskNumber: result.taskNumber, status: result.status });

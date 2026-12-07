@@ -192,6 +192,7 @@ export default function ChatView({
   const [drafts, setDrafts] = useState({})
   const [mentionsByChannel, setMentionsByChannel] = useState({})
   const [actionError, setActionError] = useState('')
+  const [actionNotice, setActionNotice] = useState('')
   const [channelDialog, setChannelDialog] = useState(null)
   const [agentDetailId, setAgentDetailId] = useState(null)
   const [detailBusy, setDetailBusy] = useState(false)
@@ -200,12 +201,16 @@ export default function ChatView({
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [filesRevision, setFilesRevision] = useState(0)
+  const [tasksRevision, setTasksRevision] = useState(0)
+  const [taskFocus, setTaskFocus] = useState(null)
   const [locateRequest, setLocateRequest] = useState(null)
   const scrollPositions = useRef(new Map())
   const panelRequest = useRef(0)
   const [leftWidth, setLeftWidth] = useState(() => readPanelWidth(LEFT_WIDTH_KEY, LEFT_DEFAULT, LEFT_MIN, leftMax()))
   const [contextWidth, setContextWidth] = useState(() => readPanelWidth(CONTEXT_WIDTH_KEY, CONTEXT_DEFAULT, CONTEXT_MIN, contextMax()))
   const selected = channels.find((channel) => channel.id === selectedChannelId)
+  const canManageChannel = Boolean(selected
+    && (currentUser?.role === 'admin' || selected.ownerId === currentUser?.id))
   const threadId = contextPanel?.type === 'thread' ? contextPanel.channelId : null
 
   const handleMessage = useCallback(() => {
@@ -215,8 +220,25 @@ export default function ChatView({
     setFilesRevision((current) => current + 1)
     loadChannels().catch(() => {})
   }, [loadChannels])
+  const handleTaskChanged = useCallback(() => {
+    setTasksRevision((current) => current + 1)
+    loadChannels().catch(() => {})
+  }, [loadChannels])
+  // 被移出频道/主动退群：刷新频道列表；若正在看该频道，立即退出并提示。
+  const handleMembership = useCallback((payload) => {
+    loadChannels().catch(() => {})
+    if (payload?.member === false && payload?.channelId && payload.channelId === selectedChannelId) {
+      onSelectChannel(null)
+      setActionNotice(t('You are no longer a member of this channel.'))
+    }
+  }, [loadChannels, onSelectChannel, selectedChannelId, t])
+  const handleMembersChanged = useCallback(() => {
+    loadChannels().catch(() => {})
+  }, [loadChannels])
   const conversation = useConversation(selectedChannelId, {
     onMessage: handleMessage, onAgentEvent, onFilesChanged: handleFilesChanged,
+    onTaskChanged: handleTaskChanged, onMembership: handleMembership,
+    onMembersChanged: handleMembersChanged,
   })
 
   useEffect(() => {
@@ -311,6 +333,8 @@ export default function ChatView({
     panelRequest.current += 1
     setContextPanel(null)
     setActionError('')
+    setActionNotice('')
+    setTaskFocus(null)
     onSelectChannel(channelId)
   }
 
@@ -395,6 +419,51 @@ export default function ChatView({
     setLocateRequest(request)
   }
 
+  function openTask(channelId, taskNumber) {
+    if (!channelId || !taskNumber) return
+    setActionError('')
+    setActionNotice('')
+    setTaskFocus({ channelId, taskNumber, nonce: Date.now() })
+    setContextPanel({ type: 'tasks', channelId })
+  }
+
+  async function convertToTask(message) {
+    const channelId = message.channelId || selectedChannelId
+    if (!channelId) return
+    setActionError('')
+    setActionNotice('')
+    try {
+      const result = await api(`/api/channels/${encodeURIComponent(channelId)}/tasks/from-message`, {
+        method: 'POST', body: JSON.stringify({ messageId: message.id }),
+      })
+      setTasksRevision((current) => current + 1)
+      loadChannels().catch(() => {})
+      openTask(channelId, result.task.taskNumber)
+      if (result.existing) {
+        setActionNotice(t('This message already has task #{number}. Opened its details.', {
+          number: result.task.taskNumber,
+        }))
+      }
+    } catch (reason) {
+      setActionError(reason.message)
+    }
+  }
+
+  function locateTaskMessage(messageId, seq) {
+    const channelId = contextPanel?.channelId
+    if (!channelId || !messageId) return
+    const request = { channelId, messageId, seq, nonce: `${messageId}-${Date.now()}` }
+    setActionError('')
+    if (channelId === selectedChannelId) {
+      setLocateRequest(request)
+      return
+    }
+    const target = channels.find((channel) => channel.id === channelId)
+    if (target?.kind === 'thread') changeContextPanel({ type: 'thread', channelId })
+    else selectChannel(channelId)
+    setLocateRequest(request)
+  }
+
   function insertMention(agent) {
     if (!selectedChannelId) return
     const current = drafts[selectedChannelId] || ''
@@ -459,7 +528,9 @@ export default function ChatView({
   const mainDraft = drafts[selectedChannelId] || ''
   const subtitle = selected?.kind === 'dm'
     ? `${runtimeLabel(peerAgent?.runtime) || 'Agent'} · ${peerAgent?.model || t('Default model')} · ${peerAgent?.computerName || t('Local computer')} · ${t(peerPresence?.label || 'Offline')}`
-    : selected?.description || t('Humans and agents, one conversation')
+    : [selected?.description || t('Humans and agents, one conversation'),
+      selected?.memberCount != null ? t('Members {count}', { count: selected.memberCount }) : null]
+      .filter(Boolean).join(' · ')
 
   return (
     <div className={`chat-layout ${contextPanel ? 'with-context' : ''} ${showList ? 'mobile-list' : ''}`}
@@ -479,7 +550,9 @@ export default function ChatView({
                 onClick={() => selectChannel(channel.id)}
                 onContextMenu={(event) => channel.deletable && openSidebarMenu(event, { kind: 'channel', channel })}>
                 <span className="channel-symbol">#</span><span>{channel.name}</span>
-                <span className="channel-count">{channel.messageCount}</span>
+                <span className="channel-count" title={t('Members {count}', { count: channel.memberCount ?? 0 })}>
+                  {channel.memberCount ?? channel.messageCount}
+                </span>
               </button>
             ))}
           </nav>
@@ -521,9 +594,18 @@ export default function ChatView({
             <p title={subtitle}>{subtitle}</p>
           </div>
           <div className="chat-header-actions">
-            {selected?.editable && (
+            {selected?.editable && canManageChannel && (
               <button type="button" className="header-button" onClick={() => setChannelDialog({ channel: selected })}>
                 {t('Channel settings')}
+              </button>
+            )}
+            {selected && selected.kind !== 'dm' && (
+              <button type="button" className={`header-button ${contextPanel?.type === 'tasks' ? 'active' : ''}`}
+                onClick={() => {
+                  setTaskFocus(null)
+                  changeContextPanel((current) => current?.type === 'tasks' ? null : { type: 'tasks', channelId: selectedChannelId })
+                }}>
+                {t('Tasks')} <span className={selected.taskStats?.inReview ? 'task-count-pending' : ''}>{selected.taskStats?.inReview || 0}</span>
               </button>
             )}
             {selected && (
@@ -551,12 +633,14 @@ export default function ChatView({
           </div>
         </header>
         {actionError && <div className="error-banner" role="alert">{actionError}<button onClick={() => setActionError('')} aria-label={t('Dismiss action error')}>×</button></div>}
+        {actionNotice && <div className="notice-banner" role="status">{actionNotice}<button onClick={() => setActionNotice('')} aria-label={t('Dismiss notice')}>×</button></div>}
         <Conversation channel={selected} agents={channelAgents} humans={channelHumans} currentUser={currentUser}
           conversation={conversation} draft={mainDraft} onDraftChange={(value) => updateDraft(selectedChannelId, value)}
           mentions={mentionsByChannel[selectedChannelId] || []}
           onMentionsChange={(mentions) => setMentionsByChannel((current) => ({ ...current, [selectedChannelId]: mentions }))}
           onOpenThread={openThread} onSent={handleSent} scrollPositions={scrollPositions} locate={locateRequest}
-          onOpenAgent={setAgentDetailId} />
+          onOpenAgent={setAgentDetailId} onConvertTask={convertToTask}
+          onOpenTask={(message) => openTask(message.channelId, message.task?.taskNumber)} />
       </main>
 
       {contextPanel && <ResizeHandle invert label={t('Resize context panel')} width={contextWidth}
@@ -566,11 +650,14 @@ export default function ChatView({
         channelHumans={contextPanel.type === 'thread' ? threadHumans : channelHumans}
         currentUser={currentUser} computers={computers} drafts={drafts} onDraftChange={updateDraft}
         mentionsByChannel={mentionsByChannel} onMentionsChange={setMentionsByChannel}
-        onClose={() => changeContextPanel(null)} onOpenDm={onOpenDm} onMention={insertMention}
+        onClose={() => { changeContextPanel(null); setTaskFocus(null) }} onOpenDm={onOpenDm} onMention={insertMention}
         onMessage={handleMessage} onAgentEvent={onAgentEvent} onSent={handleSent}
         onChannelAgentsChange={(channelId, members) => setMembersByChannel((current) => ({ ...current, [channelId]: members }))}
+        onChannelHumansChange={(channelId, humans) => setHumansByChannel((current) => ({ ...current, [channelId]: humans }))}
         scrollPositions={scrollPositions} filesRevision={filesRevision} onLocateFile={locateFile} locate={locateRequest}
-        onOpenAgent={setAgentDetailId} />}
+        onOpenAgent={setAgentDetailId} tasksRevision={tasksRevision} taskFocus={taskFocus}
+        onTaskChanged={handleTaskChanged}
+        onTaskLocateMessage={locateTaskMessage} onOpenTask={(message) => openTask(message.channelId, message.task?.taskNumber)} />}
       </>}
       {channelDialog && <AddChannelDialog agents={agents} channel={channelDialog.channel}
         channelAgents={channelDialog.channel ? channelAgents : []} onClose={() => setChannelDialog(null)} onSaved={channelSaved} />}

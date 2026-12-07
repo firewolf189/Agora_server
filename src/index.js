@@ -17,6 +17,7 @@ import { createDaemonHub } from "./daemonHub.js";
 import { createDebugApi } from "./debugApi.js";
 import { createDocsAdminApi } from "./docsAdmin.js";
 import { createMetricsApi } from "./metricsApi.js";
+import { createAuditApi } from "./auditApi.js";
 import { createCloudAgentRunner } from "./cloudAgentRunner.js";
 import { createFamRunner } from "./famAgent.js";
 import { createShimInstaller } from "./cloudCliShim.js";
@@ -25,6 +26,7 @@ import { openDatabase } from "./db.js";
 import { createFanout } from "./fanout.js";
 import { json, readBody } from "./http.js";
 import { createHumanApi } from "./humanApi.js";
+import { createInviteApi } from "./inviteApi.js";
 import { seedMembers } from "./members.js";
 import { createReleaseStore } from "./releases.js";
 import { createReleaseSyncApi } from "./releaseSyncApi.js";
@@ -110,6 +112,9 @@ export function createApp({
     db, hub, refreshMs: activityBoardRefreshMs, thresholds: activityBoardThresholds,
   });
   const humanApi = createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, attachmentStorage, board, releaseDir });
+  // 群聊邀请人类（/api/invites/*、/api/channels/:id/invites|leave、人类移除）：
+  // 须先于 humanApi——agents 移除路由靠「非 account id 返回 false」区分。
+  const inviteApi = createInviteApi({ db, hub, publicUrl });
   const attachmentCleanup = setInterval(() => {
     try {
       attachmentStorage.cleanupOrphans(db);
@@ -151,6 +156,9 @@ export function createApp({
     }),
     // 运营看板（/api/admin/metrics*，仅 admin）：须先于 humanApi。
     createMetricsApi({ db }),
+    // 审计只读/导出（/api/admin/audit*，仅 admin）：须先于 humanApi。
+    createAuditApi({ db }),
+    (req, res, url, rawBody) => inviteApi.handle(req, res, url, rawBody, { json }),
     humanApi,
     createCtlApi({ db, hub, fanout }),
   ];
