@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DeviceApprovalsDialog from './DeviceApprovalsDialog.jsx'
 import { I18nProvider } from '../i18n.jsx'
@@ -37,13 +37,25 @@ describe('DeviceApprovalsDialog link prefill', () => {
 
   it('approves the linked request with one click', async () => {
     renderDialog({ initialCode: 'ABCD-5545' })
-    const approveButtons = await screen.findAllByRole('button', { name: '批准' })
-    fireEvent.click(approveButtons[0])
+    const row = await screen.findByText('ABCD-5545')
+    fireEvent.click(within(row.closest('li')).getByRole('button', { name: '批准' }))
     await waitFor(() => expect(api).toHaveBeenCalledWith('/api/auth/device/approve', {
       method: 'POST',
       body: JSON.stringify({ userCode: 'ABCD-5545' }),
     }))
     expect(await screen.findByText('已批准 ABCD-5545。')).toBeInTheDocument()
+  })
+
+  it('marks a typed code as a manual approval for the cross-device path', async () => {
+    renderDialog()
+    await screen.findByText('ABCD-5545')
+    fireEvent.change(screen.getByLabelText('输入用户码'), { target: { value: 'WXYZ-2345' } })
+    const buttons = screen.getAllByRole('button', { name: '批准' })
+    fireEvent.click(buttons[buttons.length - 1])
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/api/auth/device/approve', {
+      method: 'POST',
+      body: JSON.stringify({ userCode: 'WXYZ-2345', manual: true }),
+    }))
   })
 
   it('explains when the linked code has no pending request', async () => {

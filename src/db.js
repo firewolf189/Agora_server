@@ -660,6 +660,71 @@ export function migrate(db) {
       version = 17;
     } catch (error) { db.exec("ROLLBACK"); throw error; }
   }
+  if (version < 18) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      // 注册来源归因：account 加 10 个可空列 + 报表索引；存量成员账号回填 seed。
+      const columns = new Set(db.prepare("PRAGMA table_info(account)").all().map((column) => column.name));
+      const additions = {
+        utm_source: "TEXT",
+        utm_medium: "TEXT",
+        utm_campaign: "TEXT",
+        utm_content: "TEXT",
+        utm_term: "TEXT",
+        source: "TEXT",
+        referrer: "TEXT",
+        landing_path: "TEXT",
+        signup_ip_country: "TEXT",
+        signup_ip_hash: "TEXT",
+      };
+      for (const [name, type] of Object.entries(additions)) {
+        if (!columns.has(name)) db.exec(`ALTER TABLE account ADD COLUMN ${name} ${type}`);
+      }
+      db.exec("CREATE INDEX IF NOT EXISTS idx_account_source ON account(source)");
+      db.exec("CREATE INDEX IF NOT EXISTS idx_account_created ON account(created_at)");
+      db.exec("CREATE INDEX IF NOT EXISTS idx_account_country ON account(signup_ip_country)");
+      db.prepare("UPDATE account SET source='seed' WHERE source IS NULL AND role='member'").run();
+      db.exec("PRAGMA user_version = 18");
+      db.exec("COMMIT");
+      version = 18;
+    } catch (error) { db.exec("ROLLBACK"); throw error; }
+  }
+
+  if (version < 19) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      // Onboarding 步骤事件/状态 + 设备码授权持久化（替换内存 Map，修复 R-03）。
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS onboarding_event (
+          account_id TEXT NOT NULL,
+          step       TEXT NOT NULL CHECK (step IN ('computer_created','computer_bound','sample_created','first_topic')),
+          at         TEXT NOT NULL,
+          PRIMARY KEY (account_id, step)
+        );
+        CREATE TABLE IF NOT EXISTS onboarding_state (
+          account_id        TEXT PRIMARY KEY,
+          sample_channel_id TEXT,
+          template_key      TEXT,
+          updated_at        TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS device_grant (
+          device_code  TEXT PRIMARY KEY,
+          user_code    TEXT NOT NULL,
+          initiator_ip TEXT NOT NULL,
+          status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','consumed')),
+          approved_by  TEXT,
+          approved_at  TEXT,
+          created_at   TEXT NOT NULL,
+          expires_at   TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_device_grant_user ON device_grant(user_code);
+        CREATE INDEX IF NOT EXISTS idx_device_grant_exp ON device_grant(expires_at);
+      `);
+      db.exec("PRAGMA user_version = 19");
+      db.exec("COMMIT");
+      version = 19;
+    } catch (error) { db.exec("ROLLBACK"); throw error; }
+  }
 }
 
 export function normalizeMentionKey(value) {

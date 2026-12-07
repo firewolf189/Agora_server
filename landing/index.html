@@ -576,5 +576,39 @@
 })();
 </script>
 
+<script>
+// ---------- 注册来源归因：utm/ref/invite + referrer + 首次落地路径 ----------
+// 存 localStorage 30 天，控制台注册时由 web/src/attribution.js 读取并随注册请求提交。
+(function () {
+  var KEY = "agora-attribution", TTL = 30 * 24 * 3600 * 1000;
+  var params = new URLSearchParams(location.search);
+  var fresh = {};
+  var map = {
+    utm_source: "utmSource", utm_medium: "utmMedium", utm_campaign: "utmCampaign",
+    utm_content: "utmContent", utm_term: "utmTerm"
+  };
+  Object.keys(map).forEach(function (k) { var v = params.get(k); if (v) fresh[map[k]] = v; });
+  var invite = params.get("invite"); if (invite) fresh.inviteCode = invite;
+  var ref = params.get("ref"); if (ref) fresh.referrer = ref;
+  if (!fresh.referrer && document.referrer) fresh.referrer = document.referrer;
+
+  var stored = null;
+  try { stored = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { stored = null; }
+  if (!stored || typeof stored.at !== "number" || Date.now() - stored.at > TTL) stored = null;
+
+  var merged = stored ? Object.assign({}, stored, fresh)
+    : Object.assign({ landingPath: location.pathname || "/" }, fresh);
+  if (!merged.landingPath) merged.landingPath = location.pathname || "/";
+  merged.at = Date.now();
+  try { localStorage.setItem(KEY, JSON.stringify(merged)); } catch (e) { /* 隐私模式忽略 */ }
+
+  // 控制台入口拼当前 query：从首页跳到 /app 时归因参数不丢。
+  if (params.toString()) {
+    var links = document.querySelectorAll('a[href="/app/"]');
+    for (var i = 0; i < links.length; i++) links[i].setAttribute("href", "/app/?" + params.toString());
+  }
+})();
+</script>
+
 </body>
 </html>

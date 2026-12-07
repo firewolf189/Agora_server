@@ -109,6 +109,10 @@ export const config = {
   attachmentDir: process.env.ATTACHMENT_DIR
     || path.join(process.env.DATA_DIR || path.join(ROOT, "data"), "attachments"),
   maxAttachmentBytes: numberEnv("MAX_ATTACHMENT_BYTES", 50 * 1024 * 1024, process.env, { min: 1, integer: true }),
+  // 注册来源归因：离线地区库 + 注册 IP HMAC 盐（盐只进环境，不入库）。
+  // 盐缺失时 signup_ip_hash 记录为空；地区库缺失时 signup_ip_country 为空。
+  geoDbPath: process.env.GEOIP_DB_PATH || path.join(process.env.DATA_DIR || path.join(ROOT, "data"), "geo", "GeoLite2-Country.mmdb"),
+  signupIpSalt: (process.env.SIGNUP_IP_SALT || "").trim(),
   releaseDir: process.env.RELEASE_DIR
     || path.join(process.env.DATA_DIR || path.join(ROOT, "data"), "releases", "computer"),
   // 产品文档运维：md 源 + manifest 落 DATA_DIR/docs；发布态重建到 docsPublicDir

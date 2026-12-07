@@ -74,6 +74,14 @@ function sendFile(req, res, filePath, status = 200) {
   createReadStream(filePath).pipe(res);
 }
 
+// 追加本跳对端地址，而不是原样透传客户端自带的 X-Forwarded-For：
+// API 侧从右往左找第一个非可信地址，直接访问本端口的伪造值会被真实对端覆盖/顶替。
+function forwardedFor(req) {
+  const peer = req.socket?.remoteAddress || "";
+  const existing = req.headers["x-forwarded-for"];
+  return existing ? `${existing}, ${peer}` : peer;
+}
+
 function proxy(req, res) {
   const upstream = http.request(
     {
@@ -81,7 +89,7 @@ function proxy(req, res) {
       port: API_PORT,
       method: req.method,
       path: req.url,
-      headers: { ...req.headers, host: `${API_HOST}:${API_PORT}` },
+      headers: { ...req.headers, host: `${API_HOST}:${API_PORT}`, "x-forwarded-for": forwardedFor(req) },
     },
     (up) => {
       res.writeHead(up.statusCode || 502, up.headers);

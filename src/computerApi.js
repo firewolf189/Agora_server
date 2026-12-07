@@ -11,25 +11,87 @@ import {
 import { now } from "./db.js";
 import { getMemberById, listMembers } from "./members.js";
 import { json, parseJson } from "./http.js";
+import { getClientIp } from "./requestIp.js";
 import { bearer } from "./members.js";
 
+const DEVICE_CODE_TTL_MS = 600_000;
+// 去掉易混淆字符（I/O/0/1）的 32 字符表，8 位空间 32^8，配 pending 去重（R-02）。
+const USER_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function randomUserCode() {
+  let raw = "";
+  for (let index = 0; index < 8; index += 1) {
+    raw += USER_CODE_ALPHABET[crypto.randomInt(USER_CODE_ALPHABET.length)];
+  }
+  return `${raw.slice(0, 4)}-${raw.slice(4)}`;
+}
+
+export function normalizeUserCode(value) {
+  const raw = String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return raw.length === 8 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : String(value || "").trim().toUpperCase();
+}
+
 export function createComputerApi({ db, hub, publicUrl }) {
-  const deviceGrants = new Map();
+  // 限速与失败计数是短生命周期的可重建状态，内存即可；grant 本身落库（R-03）。
+  const rateBuckets = new Map();
+  const approveFailures = new Map();
+
+  function rateLimited(scope, key, limit, windowMs) {
+    const bucket = Math.floor(Date.now() / windowMs);
+    const bucketKey = `${scope}:${key}:${bucket}`;
+    const count = (rateBuckets.get(bucketKey) || 0) + 1;
+    rateBuckets.set(bucketKey, count);
+    if (rateBuckets.size > 20_000) rateBuckets.clear();
+    return count > limit;
+  }
+
+  function approveBlocked(accountId) {
+    const entry = approveFailures.get(accountId);
+    if (!entry) return false;
+    if (entry.until < Date.now()) {
+      approveFailures.delete(accountId);
+      return false;
+    }
+    return entry.count >= 5;
+  }
+
+  function registerApproveFailure(accountId) {
+    const entry = approveFailures.get(accountId);
+    if (!entry || entry.until < Date.now()) {
+      approveFailures.set(accountId, { count: 1, until: Date.now() + 600_000 });
+    } else {
+      entry.count += 1;
+    }
+  }
+
+  function uniqueUserCode() {
+    const timestamp = now();
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const candidate = randomUserCode();
+      const clash = db.prepare(
+        "SELECT 1 FROM device_grant WHERE user_code=? AND status='pending' AND expires_at>?",
+      ).get(candidate, timestamp);
+      if (!clash) return candidate;
+    }
+    return randomUserCode();
+  }
 
   return async function handleComputerApi(req, res, url, rawBody) {
     const path = url.pathname;
 
     if (path === "/api/auth/device/authorize" && req.method === "POST") {
       const deviceCode = crypto.randomUUID();
-      const userCode = `ABCD-${Math.floor(Math.random() * 9000) + 1000}`;
+      const userCode = uniqueUserCode();
+      const createdAt = now();
+      const expiresAt = new Date(Date.now() + DEVICE_CODE_TTL_MS).toISOString();
+      // 惰性清理过期超过一天的旧 grant，避免表无限增长。
+      db.prepare("DELETE FROM device_grant WHERE expires_at < ?")
+        .run(new Date(Date.now() - 86_400_000).toISOString());
       // 真授权流：pending 起步，必须由已登录用户在 Web 批准，不再秒批。
-      deviceGrants.set(deviceCode, {
-        userCode,
-        status: "pending",
-        approvedBy: null,
-        createdAt: Date.now(),
-        expiresAt: Date.now() + 600_000,
-      });
+      db.prepare(
+        `INSERT INTO device_grant (device_code,user_code,initiator_ip,status,created_at,expires_at)
+         VALUES (?,?,?,?,?,?)`,
+      ).run(deviceCode, userCode, getClientIp(req), "pending", createdAt, expiresAt);
       json(res, 201, {
         deviceCode,
         userCode,
@@ -42,55 +104,92 @@ export function createComputerApi({ db, hub, publicUrl }) {
     }
 
     // 已登录用户批准设备码（Web 批准入口）；grant 绑定批准者身份。
+    // R-01：默认只允许批准「与当前 IP 相同来源」的请求或 admin；跨设备场景
+    // 由持码人显式 manual 提交（设备码本身即凭证），见设计 §5。
     if (path === "/api/auth/device/approve" && req.method === "POST") {
+      const clientIp = getClientIp(req);
+      if (rateLimited("device-approve", clientIp, 10, 60_000)) {
+        json(res, 429, { code: "rate_limited", message: "尝试过于频繁，请稍后再试" });
+        return true;
+      }
+      if (approveBlocked(req.ctx.accountId)) {
+        json(res, 429, { code: "too_many_failed_attempts", message: "错误次数过多，请 10 分钟后再试" });
+        return true;
+      }
       const body = parseJson(rawBody);
-      const userCode = String(body?.userCode || "").trim().toUpperCase();
-      const entry = [...deviceGrants.entries()].find(([, grant]) =>
-        grant.userCode === userCode && grant.status === "pending" && grant.expiresAt > Date.now());
-      if (!entry) {
+      const userCode = normalizeUserCode(body?.userCode);
+      const grant = db.prepare(
+        "SELECT * FROM device_grant WHERE user_code=? AND status='pending' AND expires_at>? ORDER BY created_at LIMIT 1",
+      ).get(userCode, now());
+      if (!grant) {
+        registerApproveFailure(req.ctx.accountId);
         json(res, 404, { code: "invalid_user_code", message: "no pending device request matches this code" });
         return true;
       }
-      entry[1].status = "approved";
-      entry[1].approvedBy = req.ctx.humanId;
+      const sameOrigin = grant.initiator_ip === clientIp;
+      if (!sameOrigin && req.ctx.role !== "admin" && body?.manual !== true) {
+        json(res, 403, {
+          code: "device_scope_mismatch",
+          message: "this device request was started elsewhere; enter the code manually to approve it",
+        });
+        return true;
+      }
+      db.prepare("UPDATE device_grant SET status='approved', approved_by=?, approved_at=? WHERE device_code=?")
+        .run(req.ctx.humanId, now(), grant.device_code);
+      approveFailures.delete(req.ctx.accountId);
       json(res, 200, { ok: true, userCode });
       return true;
     }
 
-    // 待批准列表（Web 弹窗/页面用）。
+    // 待批准列表（Web 弹窗/页面用）：R-01 只返回与调用者同 IP 的 pending（admin 全部）。
     if (path === "/api/auth/device/requests" && req.method === "GET") {
-      const requests = [...deviceGrants.values()]
-        .filter((grant) => grant.status === "pending" && grant.expiresAt > Date.now())
-        .map((grant) => ({
-          userCode: grant.userCode,
-          createdAt: new Date(grant.createdAt).toISOString(),
-          expiresIn: Math.max(0, Math.round((grant.expiresAt - Date.now()) / 1000)),
+      const timestamp = now();
+      const scopeAll = req.ctx?.role === "admin";
+      const rows = db.prepare(
+        `SELECT user_code,initiator_ip,created_at,expires_at FROM device_grant
+         WHERE status='pending' AND expires_at>? ORDER BY created_at`,
+      ).all(timestamp);
+      const clientIp = getClientIp(req);
+      const requests = rows
+        .filter((row) => scopeAll || row.initiator_ip === clientIp)
+        .map((row) => ({
+          userCode: row.user_code,
+          createdAt: row.created_at,
+          expiresIn: Math.max(0, Math.round((Date.parse(row.expires_at) - Date.now()) / 1000)),
         }));
       json(res, 200, { requests });
       return true;
     }
 
     if (path === "/api/auth/device/token" && req.method === "POST") {
+      if (rateLimited("device-token", getClientIp(req), 30, 60_000)) {
+        json(res, 429, { code: "rate_limited", message: "请求过于频繁，请稍后再试" });
+        return true;
+      }
       const { deviceCode } = parseJson(rawBody);
-      const grant = deviceGrants.get(deviceCode);
+      const grant = db.prepare("SELECT * FROM device_grant WHERE device_code=?").get(String(deviceCode || ""));
       if (!grant) {
         json(res, 400, { code: "invalid_grant" });
         return true;
       }
-      if (grant.expiresAt <= Date.now()) {
-        deviceGrants.delete(deviceCode);
+      if (grant.expires_at <= now()) {
+        db.prepare("DELETE FROM device_grant WHERE device_code=?").run(grant.device_code);
         json(res, 400, { code: "expired_token" });
         return true;
       }
-      if (grant.status !== "approved") {
+      if (grant.status === "pending") {
         json(res, 400, { code: "authorization_pending" });
         return true;
       }
-      deviceGrants.delete(deviceCode);
+      if (grant.status !== "approved") {
+        json(res, 400, { code: "invalid_grant" });
+        return true;
+      }
+      db.prepare("UPDATE device_grant SET status='consumed' WHERE device_code=?").run(grant.device_code);
       json(res, 200, {
-        accessToken: signDeviceJwt({ sub: grant.approvedBy, type: "access", familyId: "family-s2" }),
+        accessToken: signDeviceJwt({ sub: grant.approved_by, type: "access", familyId: "family-s2" }),
         refreshToken: `refresh-${crypto.randomUUID()}`,
-        userId: grant.approvedBy,
+        userId: grant.approved_by,
       });
       return true;
     }
@@ -204,11 +303,12 @@ small{color:#6b7280;display:block}
       el('status').className = 'msg ok';
       return;
     }
-    el('approve').disabled = !match;
+    // 跨设备（不同出口 IP）不会出现在待批准列表里，凭设备码本身即可批准。
+    el('approve').disabled = !code;
     el('status').textContent = match
       ? '找到该设备码的待授权请求，点击「批准此设备」即可，CLI 会自动完成登录。'
-      : (code ? '没有与 ' + code + ' 匹配的待授权请求，可能已过期或已被批准。' : '当前没有待授权请求。');
-    el('status').className = 'msg' + (match ? '' : ' err');
+      : (code ? '凭设备码可直接批准（跨设备场景）。若提示已过期，请重新执行安装命令。' : '当前没有待授权请求。');
+    el('status').className = 'msg' + (match || code ? '' : ' err');
   }
   function refresh() {
     if (!token) { showLogin(); return Promise.resolve(); }
@@ -219,7 +319,7 @@ small{color:#6b7280;display:block}
   }
   function approve(userCode) {
     clearFail();
-    call('/api/auth/device/approve', { method: 'POST', body: JSON.stringify({ userCode: userCode }) }).then(function (r) {
+    call('/api/auth/device/approve', { method: 'POST', body: JSON.stringify({ userCode: userCode, manual: true }) }).then(function (r) {
       if (r.status === 200) { approved = userCode; refresh(); }
       else { fail(r.body.message || '批准失败：' + r.status); refresh(); }
     }).catch(function () { fail('网络错误，请稍后重试。'); });

@@ -137,7 +137,7 @@ function makeAgent(db, name, computerId, extra = {}) {
 
 test("v15 migration creates agent_cloud_credential, fingerprint and use_sandbox columns", (t) => {
   const db = seededDb(t);
-  assert.equal(Number(db.prepare("PRAGMA user_version").get().user_version), 17);
+  assert.equal(Number(db.prepare("PRAGMA user_version").get().user_version), 19);
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='agent_cloud_credential'").all();
   assert.equal(tables.length, 1);
   const columns = db.prepare("PRAGMA table_info(cloud_agent_state)").all().map((column) => column.name);

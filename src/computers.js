@@ -193,6 +193,7 @@ export function computerView(computer, runtime = {}) {
     name: computer.name,
     displayName: computer.display_name || computer.name,
     attached,
+    serverManaged: isVirtualComputer(computer),
     isDefault: computer.id === config.machineId,
     isCloud: cloud,
     hostname: computer.hostname || null,

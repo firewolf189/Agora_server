@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api } from '../api.js'
 import { setToken } from '../authToken.js'
 import { useI18n } from '../i18n.jsx'
+import { collectAttribution, clearAttribution } from '../attribution.js'
 
 // Full-screen sign-in / self-service registration. A successful call returns
 // { token, user }; the token is persisted before the workspace mounts so every
@@ -26,12 +27,22 @@ export default function AuthView({ onAuthenticated }) {
     setError('')
     try {
       const path = mode === 'login' ? '/api/auth/login' : '/api/auth/register'
-      const body = mode === 'login'
-        ? { username: email.trim(), password }
-        : { email: email.trim(), password, displayName: displayName.trim() }
+      let body
+      if (mode === 'login') {
+        body = { username: email.trim(), password }
+      } else {
+        const attribution = collectAttribution()
+        body = {
+          email: email.trim(),
+          password,
+          displayName: displayName.trim(),
+          ...(attribution ? { attribution } : {}),
+        }
+      }
       const data = await api(path, { method: 'POST', body: JSON.stringify(body) })
+      if (mode === 'register') clearAttribution()
       setToken(data.token)
-      onAuthenticated(data.user)
+      onAuthenticated(data.user, { freshSignup: mode === 'register' })
     } catch (reason) {
       setError(reason.message)
     } finally {

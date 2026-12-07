@@ -10,6 +10,7 @@ import AuthView from './components/AuthView.jsx'
 import ChatView from './components/ChatView.jsx'
 import DeviceApprovalsDialog from './components/DeviceApprovalsDialog.jsx'
 import { MachinesView } from './components/MachinesView.jsx'
+import OnboardingView from './components/OnboardingView.jsx'
 import RemindersView from './components/RemindersView.jsx'
 import UserMenu from './components/UserMenu.jsx'
 import { useActivityBoard } from './hooks/useActivityBoard.js'
@@ -62,14 +63,15 @@ function AuthGate() {
     return <div className="app-shell"><div className="empty-state"><strong>{t('Checking session…')}</strong></div></div>
   }
   if (state.status === 'login') {
-    return <AuthView onAuthenticated={(user) => setState({ status: 'ready', user })} />
+    return <AuthView onAuthenticated={(user, meta) => setState({ status: 'ready', user, freshSignup: Boolean(meta?.freshSignup) })} />
   }
-  return <Workspace currentUser={state.user} onLogout={() => setState({ status: 'login', user: null })} />
+  return <Workspace currentUser={state.user} freshSignup={state.freshSignup} onLogout={() => setState({ status: 'login', user: null })} />
 }
 
-function Workspace({ currentUser, onLogout }) {
+function Workspace({ currentUser, freshSignup, onLogout }) {
   const { language, setLanguage, t } = useI18n()
-  const [activeView, setActiveView] = useState('chat')
+  // 注册成功直接进入新手引导；老用户登录仍落在聊天页。
+  const [activeView, setActiveView] = useState(freshSignup ? 'onboarding' : 'chat')
   const [channels, setChannels] = useState([])
   const [agents, setAgents] = useState([])
   const [computers, setComputers] = useState([])
@@ -304,7 +306,8 @@ function Workspace({ currentUser, onLogout }) {
           <option value="zh-CN">简体中文</option>
           <option value="en">English</option>
         </select>
-        <UserMenu user={currentUser} onLogout={onLogout} onOpenSettings={() => setActiveView('settings')} />
+        <UserMenu user={currentUser} onLogout={onLogout} onOpenSettings={() => setActiveView('settings')}
+          onOpenOnboarding={() => setActiveView('onboarding')} />
       </header>
       {netDown && (
         <div className="app-error error-banner" role="alert">
@@ -330,6 +333,15 @@ function Workspace({ currentUser, onLogout }) {
             mobileChatOpen={mobileChatOpen} onMobileChatOpen={setMobileChatOpen} />
         ) : activeView === 'reminders' ? (
           <RemindersView agents={agents} />
+        ) : activeView === 'onboarding' ? (
+          <OnboardingView computers={computers} onChanged={refreshWorkspace}
+            onOpenChannel={(channelId) => {
+              if (channelId) setSelectedChannelId(channelId)
+              setActiveView('chat')
+              setMobileChatOpen(true)
+              setFocusKey((value) => value + 1)
+            }}
+            onSkip={() => setActiveView('chat')} />
         ) : activeView === 'agents' ? (
           <AgentsView agents={agents} computers={computers} onOpenDm={openDm} boardAgents={activity.agents}
             autoOpenCreate={pendingCreate === 'agent'} onCreateConsumed={consumePendingCreate}

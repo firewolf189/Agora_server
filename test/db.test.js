@@ -18,10 +18,10 @@ function setup() {
 
 test("schema migration is repeatable", () => {
   const db = openDatabase({ path: ":memory:" });
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   assert.ok(db.prepare("SELECT 1 FROM member LIMIT 0").get() === undefined);
   migrate(db);
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   db.close();
 });
 
@@ -31,7 +31,7 @@ test("version 7 databases gain attachment tables without losing channels", () =>
 
   migrate(db);
 
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   assert.equal(db.prepare("SELECT id FROM channel WHERE id=?").get(channelId).id, channelId);
   assert.equal(db.prepare("SELECT 1 FROM attachment LIMIT 0").get(), undefined);
   assert.equal(db.prepare("SELECT 1 FROM message_attachment LIMIT 0").get(), undefined);
@@ -51,7 +51,7 @@ test("version 1 delivery rows survive the automatic-route migration", () => {
   migrate(db);
   const row = db.prepare("SELECT route_reason FROM delivery WHERE id='existing'").get();
   assert.equal(row.route_reason, "direct");
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   migrate(db);
   db.close();
 });
@@ -94,7 +94,7 @@ test("version 2 machines, agents, messages, and deliveries survive the version 3
   assert.equal(db.prepare("SELECT computer_id FROM member WHERE id='legacy-agent'").get().computer_id, config.machineId);
   assert.equal(db.prepare("SELECT content FROM message WHERE id=?").get(messageId).content, "preserve me");
   assert.equal(db.prepare("SELECT route_reason FROM delivery WHERE id='legacy-delivery'").get().route_reason, "auto");
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   migrate(db);
   assert.equal(db.prepare("SELECT api_key_hash FROM computer WHERE id=?").get(config.machineId).api_key_hash, computer.api_key_hash);
   db.close();
@@ -133,7 +133,7 @@ test("version 3 channels, agents, and messages survive the #ALL and description 
   assert.ok(db.prepare(
     "SELECT 1 FROM channel_member WHERE channel_id=? AND member_id='deleted-agent' AND left_at IS NOT NULL",
   ).get(generalId));
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   migrate(db);
   db.close();
 });
@@ -148,7 +148,7 @@ test("version 4 machines keep binding names and gain independent display names",
   const computer = db.prepare("SELECT * FROM computer WHERE id='v4-machine'").get();
   assert.equal(computer.name, "binding-name");
   assert.equal(computer.display_name, "binding-name");
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   migrate(db);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM computer").get().count, 1);
   db.close();
@@ -172,7 +172,7 @@ test("version 5 channels and deliveries gain routing metadata without losing his
   db.exec("PRAGMA user_version = 5");
 
   migrate(db);
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   assert.equal(db.prepare("SELECT default_agent_id FROM channel WHERE id='v5-channel'").get().default_agent_id, null);
   const delivery = db.prepare("SELECT * FROM delivery WHERE id='v5-delivery'").get();
   assert.equal(delivery.route_reason, "auto");
@@ -197,7 +197,7 @@ test("version 6 agents gain normalized mention keys and active display names are
 
   migrate(db);
   assert.equal(db.prepare("SELECT mention_key FROM member WHERE id='active-agent'").get().mention_key, "product_owner");
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   assert.throws(() => upsertMember(db, {
     kind: "agent",
     name: "duplicate",
@@ -229,7 +229,7 @@ test("version 8 databases gain task and attention tables without losing history"
 
   migrate(db);
 
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   assert.equal(db.prepare("SELECT content FROM message WHERE id='v8-message'").get().content, "preserve");
   assert.equal(db.prepare("SELECT 1 FROM task LIMIT 0").get(), undefined);
   assert.equal(db.prepare("SELECT 1 FROM task_event LIMIT 0").get(), undefined);
@@ -260,7 +260,7 @@ test("version 9 databases gain the human gate without losing routing history", (
 
   migrate(db);
 
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   const decision = db.prepare("SELECT * FROM route_decision WHERE id='v9-decision'").get();
   assert.equal(decision.state, "delivered");
   assert.equal(decision.route_detail, "explicit_mention");
@@ -290,7 +290,7 @@ test("version 10 databases gain cloud_agent_state without losing data", () => {
 
   migrate(db);
 
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   assert.equal(db.prepare("SELECT 1 FROM cloud_agent_state LIMIT 0").get(), undefined);
   db.prepare(
     "INSERT INTO cloud_agent_state (agent_id,session_id,workspace_path,provider,model,cursor,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
@@ -312,7 +312,7 @@ test("version 11 databases gain fam_agent_state and fam_context_map without losi
 
   migrate(db);
 
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   assert.equal(db.prepare("SELECT content FROM message WHERE id='v11-message'").get().content, "preserve");
   assert.equal(db.prepare("SELECT 1 FROM fam_agent_state LIMIT 0").get(), undefined);
   assert.equal(db.prepare("SELECT 1 FROM fam_context_map LIMIT 0").get(), undefined);
@@ -435,7 +435,7 @@ test("version 15 databases gain accounts and tenant ownership without losing his
 
   migrate(db);
 
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   // 存量频道/Agent/机器归属回填为首个 admin；原 #ALL 固定 ID 不变；消息不丢。
   assert.equal(db.prepare("SELECT owner_id FROM channel WHERE id=?").get(legacyChannelId).owner_id, config.humanId);
   assert.equal(db.prepare("SELECT owner_id FROM channel WHERE id=?").get(GENERAL_CHANNEL_ID).owner_id, config.humanId);
@@ -454,7 +454,7 @@ test("version 15 databases gain accounts and tenant ownership without losing his
   db.prepare("INSERT INTO member (id,server_id,kind,name,creator_id,created_at) VALUES (?,?,?,?,?,?)")
     .run("tenant-agent", config.serverId, "agent", "legacy", "other-user", timestamp);
   migrate(db);
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   db.close();
 });
 
@@ -508,7 +508,7 @@ test("version 15 databases gain accounts and tenant ownership without losing his
 
   migrate(db);
 
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   // 存量频道/Agent/机器归属回填为首个 admin；原 #ALL 固定 ID 不变；消息不丢。
   assert.equal(db.prepare("SELECT owner_id FROM channel WHERE id=?").get(legacyChannelId).owner_id, config.humanId);
   assert.equal(db.prepare("SELECT owner_id FROM channel WHERE id=?").get(GENERAL_CHANNEL_ID).owner_id, config.humanId);
@@ -527,6 +527,6 @@ test("version 15 databases gain accounts and tenant ownership without losing his
   db.prepare("INSERT INTO member (id,server_id,kind,name,creator_id,created_at) VALUES (?,?,?,?,?,?)")
     .run("tenant-agent", config.serverId, "agent", "legacy", "other-user", timestamp);
   migrate(db);
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 17);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 19);
   db.close();
 });

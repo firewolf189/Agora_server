@@ -36,7 +36,7 @@ export default function DeviceApprovalsDialog({ onClose, initialCode = '' }) {
     return () => clearInterval(timer)
   }, [load])
 
-  async function approve(userCode) {
+  async function approve(userCode, manual = false) {
     const trimmed = String(userCode || '').trim()
     if (!trimmed) return
     setBusy(trimmed)
@@ -45,7 +45,7 @@ export default function DeviceApprovalsDialog({ onClose, initialCode = '' }) {
     try {
       await api('/api/auth/device/approve', {
         method: 'POST',
-        body: JSON.stringify({ userCode: trimmed }),
+        body: JSON.stringify(manual ? { userCode: trimmed, manual: true } : { userCode: trimmed }),
       })
       setNotice(t('Approved {code}.', { code: trimmed.toUpperCase() }))
       setCode('')
@@ -85,10 +85,10 @@ export default function DeviceApprovalsDialog({ onClose, initialCode = '' }) {
           {linkCode && loaded && !linkMatched && (
             <p className="form-notice" role="status">{t('No pending request matches {code}. It may have expired or already been approved.', { code: linkCode })}</p>
           )}
-          <form className="device-code-form" onSubmit={(event) => { event.preventDefault(); void approve(code) }}>
+          <form className="device-code-form" onSubmit={(event) => { event.preventDefault(); void approve(code, true) }}>
             <label htmlFor="device-user-code">{t('Enter user code')}</label>
             <div className="device-code-row">
-              <input id="device-user-code" value={code} placeholder="ABCD-1234" maxLength={16}
+              <input id="device-user-code" value={code} placeholder="XXXX-XXXX" maxLength={16}
                 onChange={(event) => { setCode(event.target.value); setError(''); setNotice('') }} />
               <button type="submit" className="secondary-action" disabled={Boolean(busy) || !code.trim()}>{t('Approve')}</button>
               <button type="button" className="secondary-action" onClick={() => { setNotice(''); void load() }}>{t('Refresh')}</button>

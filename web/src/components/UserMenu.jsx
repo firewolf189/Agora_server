@@ -6,7 +6,7 @@ import DeviceApprovalsDialog from './DeviceApprovalsDialog.jsx'
 
 // Topbar account menu: identity, password change, device approvals, the admin
 // settings entry, and sign out.
-export default function UserMenu({ user, onLogout, onOpenSettings }) {
+export default function UserMenu({ user, onLogout, onOpenSettings, onOpenOnboarding }) {
   const { language, setLanguage, t } = useI18n()
   const [open, setOpen] = useState(false)
   const [dialog, setDialog] = useState(null)
@@ -39,6 +39,7 @@ export default function UserMenu({ user, onLogout, onOpenSettings }) {
             {user?.role === 'admin' && (
               <button type="button" role="menuitem" onClick={() => { setOpen(false); onOpenSettings() }}>{t('Settings')}</button>
             )}
+            <button type="button" role="menuitem" onClick={() => { setOpen(false); onOpenOnboarding?.() }}>{t('Getting started')}</button>
             <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog('devices') }}>{t('Device approvals')}</button>
             <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog('password') }}>{t('Change password')}</button>
             {/* 窄屏顶栏放不下独立语言下拉，语言切换收进账号菜单（CSS 控制显隐）。 */}

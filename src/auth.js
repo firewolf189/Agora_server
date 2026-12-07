@@ -5,6 +5,9 @@ import { now, withTransaction } from "./db.js";
 import { json, parseJson } from "./http.js";
 import { uuid } from "./ids.js";
 import { getMemberById, getMemberByName, upsertMember } from "./members.js";
+import { getClientIp } from "./requestIp.js";
+import { lookupCountry } from "./geoip.js";
+import { buildSignupFields } from "./attribution.js";
 
 // ---- 密码与会话凭证 -------------------------------------------------------
 
@@ -151,7 +154,9 @@ export function login(db, username, password) {
 }
 
 // 注册：邮箱即登录用户名（内网自助注册，不校验邮箱真实性，admin 可禁用）。
-export function registerUser(db, { email, password, displayName }) {
+// signup 为归因列（buildSignupFields 产出）；admin 代建账号不传，落 seed 便于
+// 报表与真实注册渠道区分。
+export function registerUser(db, { email, password, displayName, signup = null }) {
   const normalizedEmail = String(email || "").trim().toLowerCase();
   if (!EMAIL_PATTERN.test(normalizedEmail)) {
     throw authError(400, "invalid_email", "请输入有效的邮箱地址");
@@ -162,6 +167,7 @@ export function registerUser(db, { email, password, displayName }) {
   if (getAccountByUsername(db, normalizedEmail)) {
     throw authError(409, "email_taken", "该邮箱已注册");
   }
+  const attribution = signup || { source: "seed" };
   return withTransaction(db, () => {
     const member = upsertMember(db, {
       kind: "human",
@@ -179,8 +185,23 @@ export function registerUser(db, { email, password, displayName }) {
       created_at: now(),
     };
     db.prepare(
-      "INSERT INTO account (id,username,password_hash,role,member_id,created_at) VALUES (?,?,?,?,?,?)",
-    ).run(account.id, account.username, account.password_hash, account.role, account.member_id, account.created_at);
+      `INSERT INTO account (id,username,password_hash,role,member_id,created_at,
+         utm_source,utm_medium,utm_campaign,utm_content,utm_term,source,referrer,
+         landing_path,signup_ip_country,signup_ip_hash)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).run(
+      account.id, account.username, account.password_hash, account.role, account.member_id, account.created_at,
+      attribution.utm_source ?? null,
+      attribution.utm_medium ?? null,
+      attribution.utm_campaign ?? null,
+      attribution.utm_content ?? null,
+      attribution.utm_term ?? null,
+      attribution.source ?? null,
+      attribution.referrer ?? null,
+      attribution.landing_path ?? null,
+      attribution.signup_ip_country ?? null,
+      attribution.signup_ip_hash ?? null,
+    );
     // 每个新用户一个独立世界：本人 + 专属 #ALL。
     ensureGeneral(db, member.id);
     syncGeneralMembers(db, member.id);
@@ -293,9 +314,10 @@ export function adminUpdateUser(db, accountId, patch) {
 // ---- HTTP 端点 -------------------------------------------------------------
 
 // 轻量限速：注册/登录按 IP 每分钟 30 次（内网自助注册防滥用）。
+// key 用 getClientIp：反代下不能再按 127.0.0.1 计数，否则全站共用一个桶。
 const rateBuckets = new Map();
 function rateLimited(req, limit = 30) {
-  const ip = req.socket?.remoteAddress || "unknown";
+  const ip = getClientIp(req);
   const minute = Math.floor(Date.now() / 60_000);
   const key = `${ip}:${minute}`;
   const count = (rateBuckets.get(key) || 0) + 1;
@@ -325,8 +347,14 @@ export function createAuthApi({ db }) {
         json(res, 429, { code: "rate_limited", message: "请求过于频繁，请稍后再试" });
         return true;
       }
-      const body = parseJson(rawBody);
-      const result = registerUser(db, body || {});
+      const body = parseJson(rawBody) || {};
+      const clientIp = getClientIp(req);
+      const signup = buildSignupFields(body.attribution, {
+        ip: clientIp,
+        country: await lookupCountry(clientIp),
+        salt: config.signupIpSalt,
+      });
+      const result = registerUser(db, { ...body, signup });
       json(res, 201, { token: result.token, expiresAt: result.expiresAt, user: publicUser(result) });
       return true;
     }

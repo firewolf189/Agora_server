@@ -68,6 +68,11 @@ import {
 } from "./members.js";
 import { validUnicodeName } from "./nameRules.js";
 import {
+  createOnboardingComputer,
+  createOnboardingTemplate,
+  onboardingState,
+} from "./onboarding.js";
+import {
   appendHumanMessage,
   ensureThreadForMessage,
   getMessageById,
@@ -948,6 +953,46 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
         return true;
       }
       res.end(script);
+      return true;
+    }
+
+    if (url.pathname === "/api/onboarding/state" && req.method === "GET") {
+      json(res, 200, onboardingState(db, humanId));
+      return true;
+    }
+
+    if (url.pathname === "/api/onboarding/computer" && req.method === "POST") {
+      const body = parseJson(rawBody) || {};
+      const result = createOnboardingComputer(db, humanId, { name: body.name });
+      hub.events.emit("machine.status", computerView(result.computer));
+      json(res, result.reused ? 200 : 201, {
+        computer: computerResourceView(db, result.computer, {}, publicUrl, latestReleaseVersion()),
+        reused: result.reused,
+        installCommand: installCommand(result.computer, publicUrl),
+        installScriptUrl: installScriptUrl(result.computer, publicUrl),
+      });
+      return true;
+    }
+
+    if (url.pathname === "/api/onboarding/template" && req.method === "POST") {
+      const body = parseJson(rawBody) || {};
+      const result = createOnboardingTemplate({
+        db,
+        hub,
+        humanId,
+        templateKey: typeof body.templateKey === "string" ? body.templateKey.trim() : "",
+        computerId: typeof body.computerId === "string" ? body.computerId : "",
+        runtime: typeof body.runtime === "string" ? body.runtime.trim() : "",
+        model: typeof body.model === "string" ? body.model.trim() : "",
+      });
+      syncGeneralMembers(db, humanId);
+      json(res, result.reused ? 200 : 201, {
+        channel: channelView(db, result.channel, humanId),
+        agents: channelAgentViews(result.channel.id),
+        templateKey: result.templateKey,
+        reused: result.reused,
+        startResult: result.startResult,
+      });
       return true;
     }
 

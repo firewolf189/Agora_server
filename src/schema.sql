@@ -31,8 +31,23 @@ CREATE TABLE IF NOT EXISTS account (
   role          TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin','member')),
   member_id     TEXT NOT NULL,
   disabled_at   TEXT,
-  created_at    TEXT NOT NULL
+  created_at    TEXT NOT NULL,
+  -- 注册来源归因（《埋点方案 v1.0.0》）：utm 原值、归一化 source、
+  -- referrer（域名+路径）、首次落地路径、IP 国家与加盐哈希（不存明文 IP）。
+  utm_source         TEXT,
+  utm_medium         TEXT,
+  utm_campaign       TEXT,
+  utm_content        TEXT,
+  utm_term           TEXT,
+  source             TEXT,
+  referrer           TEXT,
+  landing_path       TEXT,
+  signup_ip_country  TEXT,
+  signup_ip_hash     TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_account_source ON account(source);
+CREATE INDEX IF NOT EXISTS idx_account_created ON account(created_at);
+CREATE INDEX IF NOT EXISTS idx_account_country ON account(signup_ip_country);
 
 -- 会话 token 明文只下发一次，落库存哈希。
 CREATE TABLE IF NOT EXISTS session (
@@ -363,3 +378,30 @@ CREATE TABLE IF NOT EXISTS reminder_ack (
   acknowledged_at TEXT NOT NULL,
   PRIMARY KEY (reminder_id, revision)
 );
+
+CREATE TABLE IF NOT EXISTS onboarding_event (
+  account_id TEXT NOT NULL,
+  step       TEXT NOT NULL CHECK (step IN ('computer_created','computer_bound','sample_created','first_topic')),
+  at         TEXT NOT NULL,
+  PRIMARY KEY (account_id, step)
+);
+
+CREATE TABLE IF NOT EXISTS onboarding_state (
+  account_id        TEXT PRIMARY KEY,
+  sample_channel_id TEXT,
+  template_key      TEXT,
+  updated_at        TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS device_grant (
+  device_code  TEXT PRIMARY KEY,
+  user_code    TEXT NOT NULL,
+  initiator_ip TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','consumed')),
+  approved_by  TEXT,
+  approved_at  TEXT,
+  created_at   TEXT NOT NULL,
+  expires_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_device_grant_user ON device_grant(user_code);
+CREATE INDEX IF NOT EXISTS idx_device_grant_exp ON device_grant(expires_at);
