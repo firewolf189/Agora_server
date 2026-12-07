@@ -413,6 +413,27 @@ export default function Conversation({
     for (const item of accepted) void uploadItem(channelId, item)
   }
 
+  // 截图粘贴：只接管带图片的粘贴，其余（文本/HTML/普通文件）保持浏览器默认行为。
+  function handleComposerPaste(event) {
+    const clipboard = event.clipboardData
+    if (!clipboard) return
+    const fromFiles = [...(clipboard.files || [])].filter((file) => file.type.startsWith('image/'))
+    const images = fromFiles.length
+      ? fromFiles
+      : [...(clipboard.items || [])]
+          .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
+          .map((item) => item.getAsFile())
+          .filter(Boolean)
+    if (!images.length) return
+    event.preventDefault()
+    const stamp = Date.now()
+    addFiles(images.map((file, index) => {
+      if (file.name) return file
+      const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg')
+      return new File([file], `screenshot-${stamp}-${index + 1}.${ext}`, { type: file.type })
+    }))
+  }
+
   function retryUpload(item) {
     if (!channel) return
     const channelId = channel.id
@@ -566,6 +587,7 @@ export default function Conversation({
             placeholder={channel.kind === 'dm' ? t('Message @{name}…', { name: conversationName }) : t('Message the channel. Use @ to wake agents…')}
             onChange={(event) => updateDraft(event.target.value, event.target.selectionStart)}
             onKeyDown={onComposerKeyDown}
+            onPaste={handleComposerPaste}
             onClick={(event) => updateDraft(event.target.value, event.target.selectionStart, false)} />
           <div className="composer-bottom">
             <span>{t('Enter to send · Shift + Enter for a new line')}</span>
