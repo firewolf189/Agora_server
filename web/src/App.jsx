@@ -10,7 +10,6 @@ import AuthView from './components/AuthView.jsx'
 import ChatView from './components/ChatView.jsx'
 import DeviceApprovalsDialog from './components/DeviceApprovalsDialog.jsx'
 import { MachinesView } from './components/MachinesView.jsx'
-import MetricsView from './components/MetricsView.jsx'
 import OnboardingView from './components/OnboardingView.jsx'
 import RemindersView from './components/RemindersView.jsx'
 import UserMenu from './components/UserMenu.jsx'
@@ -299,9 +298,6 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
           <button type="button" className={activeView === 'machines' ? 'selected' : ''} onClick={() => setActiveView('machines')}>{t('Machines')}</button>
           <button type="button" className={activeView === 'agents' ? 'selected' : ''} onClick={() => setActiveView('agents')}>{t('Agents')}</button>
           {currentUser?.role === 'admin' && (
-            <button type="button" className={activeView === 'metrics' ? 'selected' : ''} onClick={() => setActiveView('metrics')}>{t('Operations dashboard')}</button>
-          )}
-          {currentUser?.role === 'admin' && (
             <button type="button" className={activeView === 'settings' ? 'selected' : ''} onClick={() => setActiveView('settings')}>{t('Settings')}</button>
           )}
         </nav>
@@ -350,8 +346,6 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
           <AgentsView agents={agents} computers={computers} onOpenDm={openDm} boardAgents={activity.agents}
             autoOpenCreate={pendingCreate === 'agent'} onCreateConsumed={consumePendingCreate}
             onRefresh={refreshWorkspace} onServerEvent={handleServerEvent} />
-        ) : activeView === 'metrics' ? (
-          <MetricsView />
         ) : activeView === 'settings' ? (
           <AdminSettingsView currentUser={currentUser} />
         ) : (

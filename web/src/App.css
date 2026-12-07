@@ -4892,7 +4892,7 @@ button.upgrade-alert.upgrade-action:disabled {
   white-space: nowrap;
 }
 
-/* ---- 设置页（用户管理 / 文档管理 双 tab） ---- */
+/* ---- 设置页（用户管理 / 文档管理 / 运营看板 三 tab） ---- */
 
 .admin-settings-view {
   display: flex;
