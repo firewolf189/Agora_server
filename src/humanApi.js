@@ -999,6 +999,8 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
       if (action === "claim" && req.method === "POST") {
         const task = requireTask(taskNumber);
         const result = claimTask(db, { task, actor });
+        // done/closed 不可认领：与状态机同口径返回 409，且不广播。
+        if (result.code) requestError(409, result.code, result.reason);
         const current = getTaskByNumber(db, channel.id, taskNumber);
         emitTaskChanged(current, parentChannelId);
         json(res, 200, {

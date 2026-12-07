@@ -363,6 +363,16 @@ export function claimTask(db, { task, actor }) {
   if (task.is_legacy) {
     return { success: false, reason: "legacy task is read-only", taskNumber: Number(task.task_number), messageId: task.message_id };
   }
+  // 已完成/已关闭的任务不可再认领（包括提交人自己）；B-15 同口径。
+  if (task.status === "done" || task.status === "closed") {
+    return {
+      success: false,
+      reason: `task is ${task.status}`,
+      code: "invalid_task_transition",
+      taskNumber: Number(task.task_number),
+      messageId: task.message_id,
+    };
+  }
   if (task.claimed_by_id && task.claimed_by_id !== actor.id) {
     return {
       success: false,
@@ -376,14 +386,6 @@ export function claimTask(db, { task, actor }) {
     return {
       success: true,
       reason: "already claimed by you",
-      taskNumber: Number(task.task_number),
-      messageId: task.message_id,
-    };
-  }
-  if (task.status === "closed") {
-    return {
-      success: false,
-      reason: "task is closed",
       taskNumber: Number(task.task_number),
       messageId: task.message_id,
     };

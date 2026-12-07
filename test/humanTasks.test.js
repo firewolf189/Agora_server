@@ -155,6 +155,36 @@ test("status route rejects skipping acceptance and rewinding done (B-15)", async
   assert.equal(rewind.body.code, "invalid_task_transition");
 });
 
+test("claiming a done task is rejected with 409 (B-15 claim guard)", async (t) => {
+  const { base, channel, member, memberToken, outsiderToken, agentA } = await setup(t);
+  const created = await createAgentTask(base, agentA, channel, "完成后不可认领");
+  const number = created.body.tasks[0].taskNumber;
+  await call(base, `/api/channels/${channel.id}/tasks/${number}/claim`, { method: "POST", token: memberToken });
+  await call(base, `/api/channels/${channel.id}/tasks/${number}/status`, {
+    method: "POST", token: memberToken, body: { status: "in_review" },
+  });
+  await call(base, `/api/channels/${channel.id}/tasks/${number}/review`, {
+    method: "POST", token: outsiderToken, body: { decision: "accept" },
+  });
+
+  const humanClaim = await call(base, `/api/channels/${channel.id}/tasks/${number}/claim`, {
+    method: "POST", token: memberToken,
+  });
+  assert.equal(humanClaim.status, 409);
+  assert.equal(humanClaim.body.code, "invalid_task_transition");
+
+  const agentClaim = await call(base, "/internal/agent-api/tasks/claim", {
+    method: "POST", agent: agentA, body: { channel: channel.id, task_numbers: [number] },
+  });
+  assert.equal(agentClaim.status, 200);
+  assert.equal(agentClaim.body.results[0].success, false);
+  assert.equal(agentClaim.body.results[0].code, "invalid_task_transition");
+
+  const detail = await call(base, `/api/channels/${channel.id}/tasks/${number}`, { token: memberToken });
+  assert.equal(detail.body.task.status, "done");
+  assert.equal(detail.body.task.claimedById, member.humanId);
+});
+
 test("deleting a task returns 200 and never broadcasts the deleted task (P0)", async (t) => {
   const { app, base, channel, member, memberToken, adminToken: token, agentA } = await setup(t);
   const changes = [];
