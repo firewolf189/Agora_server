@@ -295,6 +295,9 @@ if (isMain) {
   if (config.authSecretGenerated) {
     console.warn("AUTH_SECRET not set; using a random secret (device tokens will not survive restarts)");
   }
+  if (!config.signupIpSalt) {
+    console.warn("[signup] SIGNUP_IP_SALT 未配置：signup_ip_hash 记录为空，注册不受影响");
+  }
   // Deliveries stranded before the read/reply consumption hooks existed would
   // otherwise read as permanent owed receipts. Settle the ones the agent has
   // demonstrably answered in the same channel afterwards.
