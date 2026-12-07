@@ -78,6 +78,28 @@ describe('MetricsView', () => {
     click.mockRestore()
   })
 
+  it('refetches even when "this week" is already the current week', async () => {
+    renderView()
+    await screen.findByText('utm:zhihu')
+    expect(api).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByText('本周'))
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(2))
+    expect(api.mock.calls[1][0]).toBe(api.mock.calls[0][0])
+    expect(screen.getByText('utm:zhihu')).toBeInTheDocument()
+  })
+
+  it('clears the error banner after a successful retry', async () => {
+    api.mockRejectedValueOnce(new Error('forbidden')).mockResolvedValue(METRICS)
+    renderView()
+    expect(await screen.findByText('forbidden')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('重试'))
+    expect(await screen.findByText('utm:zhihu')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('forbidden')).not.toBeInTheDocument())
+    expect(api).toHaveBeenCalledTimes(2)
+  })
+
   it('shows an error banner when the request fails', async () => {
     api.mockRejectedValue(new Error('forbidden'))
     renderView()

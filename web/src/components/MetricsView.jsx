@@ -16,26 +16,37 @@ function shiftWeek(dateText, weeks) {
 export default function MetricsView() {
   const { t } = useI18n()
   const [week, setWeek] = useState(beijingToday)
+  const [reload, setReload] = useState(0)
   const [metrics, setMetrics] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
     try {
-      setMetrics(await api(`/api/admin/metrics?week=${week}`))
+      const next = await api(`/api/admin/metrics?week=${week}`)
+      setMetrics(next)
+      setError('')
     } catch (cause) {
       setError(cause.message || t('Failed to load metrics.'))
     } finally {
       setLoading(false)
     }
-  }, [week, t])
+  }, [week, reload, t])
 
   useEffect(() => { void load() }, [load])
 
+  // 点「本周」时 week 可能已是同一天，靠 reload 递增强制重新请求。
   const changeWeek = useCallback((next) => {
     setError('')
     setLoading(true)
     setWeek(next)
+    setReload((count) => count + 1)
+  }, [])
+
+  const retry = useCallback(() => {
+    setError('')
+    setLoading(true)
+    setReload((count) => count + 1)
   }, [])
 
   const exportCsv = useCallback(async () => {
@@ -78,7 +89,12 @@ export default function MetricsView() {
         </div>
       </header>
 
-      {error && <div className="app-error error-banner" role="alert">{error}</div>}
+      {error && (
+        <div className="app-error error-banner" role="alert">
+          <span>{error}</span>
+          <button type="button" className="secondary-action" onClick={retry}>{t('Retry')}</button>
+        </div>
+      )}
       {loading ? (
         <div className="empty-state"><strong>{t('Loading metrics…')}</strong></div>
       ) : metrics ? (
@@ -142,7 +158,7 @@ export default function MetricsView() {
             </table>
           </section>
         </div>
-      ) : (
+      ) : error ? null : (
         <div className="empty-state"><strong>{t('No data for this week.')}</strong></div>
       )}
     </div>
