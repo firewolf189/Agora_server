@@ -114,8 +114,8 @@ export const config = {
   geoDbPath: process.env.GEOIP_DB_PATH || path.join(process.env.DATA_DIR || path.join(ROOT, "data"), "geo", "GeoLite2-Country.mmdb"),
   signupIpSalt: (process.env.SIGNUP_IP_SALT || "").trim(),
   // 注册频控（公网防灌水）：每 IP 每分钟次数 + 每 IP 滚动 24h 成功注册上限。
-  signupRatePerMinute: numberEnv("SIGNUP_RATE_PER_MINUTE", 5, process.env, { min: 1, integer: true }),
-  signupDailyLimit: numberEnv("SIGNUP_DAILY_LIMIT", 20, process.env, { min: 1, integer: true }),
+  signupRatePerMinute: numberEnv("SIGNUP_RATE_PER_MINUTE", 10, process.env, { min: 1, integer: true }),
+  signupDailyLimit: numberEnv("SIGNUP_DAILY_LIMIT", 100, process.env, { min: 1, integer: true }),
   releaseDir: process.env.RELEASE_DIR
     || path.join(process.env.DATA_DIR || path.join(ROOT, "data"), "releases", "computer"),
   // 产品文档运维：md 源 + manifest 落 DATA_DIR/docs；发布态重建到 docsPublicDir
