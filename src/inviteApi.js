@@ -131,6 +131,8 @@ export function createInviteApi({ db, hub, publicUrl }) {
 
   function notifyCascadeReceipt(channel, humanId, agents) {
     if (!agents.length) return;
+    // 回执只落父频道主时间线：Thread 内的离开不重复播报。
+    if (channel.kind === "thread") return;
     try {
       ensureSystemMember(db);
       const human = db.prepare("SELECT name, display_name FROM member WHERE id = ?").get(humanId);
