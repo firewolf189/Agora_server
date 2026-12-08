@@ -13,6 +13,7 @@ import JoinChannelView from './components/JoinChannelView.jsx'
 import { readJoinToken } from './joinToken.js'
 import { MachinesView } from './components/MachinesView.jsx'
 import OnboardingView from './components/OnboardingView.jsx'
+import OnboardingTour from './components/OnboardingTour.jsx'
 import RemindersView from './components/RemindersView.jsx'
 import UserMenu from './components/UserMenu.jsx'
 import { useActivityBoard } from './hooks/useActivityBoard.js'
@@ -80,6 +81,8 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
   const { language, setLanguage, t } = useI18n()
   // 注册成功直接进入新手引导；老用户登录仍落在聊天页。
   const [activeView, setActiveView] = useState(freshSignup ? 'onboarding' : 'chat')
+  // 用户菜单「新手引导」入口：递增信号让虚框引导清记忆从头开始。
+  const [tourSignal, setTourSignal] = useState(0)
   const [channels, setChannels] = useState([])
   const [agents, setAgents] = useState([])
   const [computers, setComputers] = useState([])
@@ -303,8 +306,8 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
         <nav className="view-nav" aria-label={t('Workspace views')}>
           <button type="button" className={activeView === 'chat' ? 'selected' : ''} onClick={() => { setActiveView('chat'); setMobileChatOpen(false) }}>{t('Chat')}</button>
           <button type="button" className={activeView === 'reminders' ? 'selected' : ''} onClick={() => setActiveView('reminders')}>{t('Reminders')}</button>
-          <button type="button" className={activeView === 'machines' ? 'selected' : ''} onClick={() => setActiveView('machines')}>{t('Machines')}</button>
-          <button type="button" className={activeView === 'agents' ? 'selected' : ''} onClick={() => setActiveView('agents')}>{t('Agents')}</button>
+          <button type="button" data-tour="machines" className={activeView === 'machines' ? 'selected' : ''} onClick={() => setActiveView('machines')}>{t('Machines')}</button>
+          <button type="button" data-tour="agents" className={activeView === 'agents' ? 'selected' : ''} onClick={() => setActiveView('agents')}>{t('Agents')}</button>
           {currentUser?.role === 'admin' && (
             <button type="button" className={activeView === 'settings' ? 'selected' : ''} onClick={() => setActiveView('settings')}>{t('Settings')}</button>
           )}
@@ -315,7 +318,7 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
           <option value="en">English</option>
         </select>
         <UserMenu user={currentUser} onLogout={onLogout} onOpenSettings={() => setActiveView('settings')}
-          onOpenOnboarding={() => setActiveView('onboarding')} />
+          onOpenOnboarding={() => setTourSignal((value) => value + 1)} />
       </header>
       {netDown && (
         <div className="app-error error-banner" role="alert">
@@ -373,6 +376,8 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
           onChanged={refreshActivity} />
       )}
       {deviceCode && <DeviceApprovalsDialog initialCode={deviceCode} onClose={() => setDeviceCode('')} />}
+      <OnboardingTour computers={computers} agents={agents} currentUser={currentUser}
+        activeView={activeView} onNavigate={setActiveView} restartSignal={tourSignal} />
     </div>
   )
 }

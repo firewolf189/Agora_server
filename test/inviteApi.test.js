@@ -75,7 +75,7 @@ function countAudit(db, action) {
   return db.prepare("SELECT COUNT(*) AS n FROM admin_audit WHERE action=?").get(action).n;
 }
 
-test("invite create stores only token hash and returns join URL once", async (t) => {
+test("invite create stores token for re-copy and returns join URL", async (t) => {
   const { app, base, channel, adminToken: token } = await setup(t);
 
   const created = await call(base, `/api/channels/${channel.id}/invites`, {
@@ -94,9 +94,8 @@ test("invite create stores only token hash and returns join URL once", async (t)
 
   const row = app.db.prepare("SELECT * FROM channel_invite WHERE id=?").get(created.body.invite.id);
   assert.equal(row.token_hash, crypto.createHash("sha256").update(plainToken).digest("hex"));
-  for (const value of Object.values(row)) {
-    assert.notEqual(String(value), plainToken, "plaintext token must never be stored");
-  }
+  // v23 起明文 token 落库：已有邀请列表要能再次复制同一条链接。
+  assert.equal(row.token, plainToken);
   const auditRow = app.db.prepare(
     "SELECT * FROM admin_audit WHERE action='channel_invite_created' ORDER BY created_at DESC",
   ).get();
@@ -108,6 +107,7 @@ test("invite create stores only token hash and returns join URL once", async (t)
   assert.equal(list.status, 200);
   assert.equal(list.body.invites.length, 1);
   assert.equal(list.body.invites[0].id, created.body.invite.id);
+  assert.equal(list.body.invites[0].url, created.body.url, "reopen dialog must recover the same link");
 
   const preview = await call(base, `/api/invites/${plainToken}`, { token });
   assert.equal(preview.status, 200);
@@ -418,7 +418,7 @@ test("rate limits: 20 invite creates per hour, 60 accepts per hour", async (t) =
 
 test("v21 migration creates channel_invite and is repeatable", () => {
   const db = openDatabase({ path: ":memory:" });
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 21);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 23);
   const tables = db.prepare(
     "SELECT name FROM sqlite_master WHERE type='table' AND name='channel_invite'",
   ).all();
@@ -428,6 +428,80 @@ test("v21 migration creates channel_invite and is repeatable", () => {
   ).all();
   assert.equal(indexes.length, 1);
   migrate(db);
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 21);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 23);
   db.close();
+});
+
+test("reset-token rotates legacy invite links, keeps usage and is manager-only", async (t) => {
+  const { app, base, channel, adminToken: token, memberToken, outsiderToken, outsider2Token } = await setup(t);
+  const created = await call(base, `/api/channels/${channel.id}/invites`, {
+    method: "POST", token, body: { note: "老链接", expiresInDays: 7 },
+  });
+  const inviteId = created.body.invite.id;
+  const oldToken = new URL(created.body.url).pathname.split("/").pop();
+  const acceptPath = (tok) => `/api/invites/${tok}/accept`;
+  const first = await call(base, acceptPath(oldToken), { method: "POST", token: outsiderToken });
+  assert.equal(first.body.joined, true);
+
+  // 模拟 v23 之前的存量行：只有哈希、没有明文 token → 列表 url 为 null。
+  app.db.prepare("UPDATE channel_invite SET token=NULL WHERE id=?").run(inviteId);
+  const legacyList = await call(base, `/api/channels/${channel.id}/invites`, { token });
+  assert.equal(legacyList.body.invites[0].url, null);
+
+  const denied = await call(base, `/api/channels/${channel.id}/invites/${inviteId}/reset-token`, {
+    method: "POST", token: memberToken,
+  });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.body.code, "channel_owner_required");
+
+  const reset = await call(base, `/api/channels/${channel.id}/invites/${inviteId}/reset-token`, {
+    method: "POST", token,
+  });
+  assert.equal(reset.status, 200);
+  const newToken = new URL(reset.body.url).pathname.split("/").pop();
+  assert.notEqual(newToken, oldToken);
+  assert.equal(reset.body.invite.note, "老链接");
+  assert.equal(reset.body.invite.usedCount, 1, "reset must not reset usage");
+
+  // 旧链接立即失效，新链接可继续加入且累计次数。
+  const oldAfter = await call(base, acceptPath(oldToken), { method: "POST", token: outsider2Token });
+  assert.equal(oldAfter.status, 404);
+  assert.equal(oldAfter.body.code, "invite_not_found");
+  const joined = await call(base, acceptPath(newToken), { method: "POST", token: outsider2Token });
+  assert.equal(joined.status, 200);
+  assert.equal(joined.body.joined, true);
+  const row = app.db.prepare("SELECT used_count, token FROM channel_invite WHERE id=?").get(inviteId);
+  assert.equal(row.used_count, 2);
+  assert.equal(row.token, newToken);
+  const relisted = await call(base, `/api/channels/${channel.id}/invites`, { token });
+  assert.equal(relisted.body.invites[0].url, reset.body.url);
+  assert.equal(countAudit(app.db, "channel_invite_token_reset"), 1);
+
+  // 已撤销的邀请不可重置。
+  const revoked = await call(base, `/api/channels/${channel.id}/invites/${inviteId}`, { method: "DELETE", token });
+  assert.equal(revoked.status, 200);
+  const resetRevoked = await call(base, `/api/channels/${channel.id}/invites/${inviteId}/reset-token`, {
+    method: "POST", token,
+  });
+  assert.equal(resetRevoked.status, 400);
+  assert.equal(resetRevoked.body.code, "invite_revoked");
+});
+
+test("invite preview is a public capability URL but accept still requires session", async (t) => {
+  const { base, channel, adminToken: token } = await setup(t);
+  const created = await call(base, `/api/channels/${channel.id}/invites`, {
+    method: "POST", token, body: {},
+  });
+  assert.equal(created.status, 201);
+  const plainToken = new URL(created.body.url).pathname.split("/").pop();
+
+  // 链接卡片爬虫/未登录落地页：无会话也能读频道名与邀请人。
+  const preview = await call(base, `/api/invites/${plainToken}`);
+  assert.equal(preview.status, 200);
+  assert.equal(preview.body.channel.name, channel.name);
+  assert.ok(preview.body.inviterName, "inviterName must be present for link card copy");
+
+  // accept 不放行匿名：避免无会话占成员位。
+  const accepted = await call(base, `/api/invites/${plainToken}/accept`, { method: "POST", body: {} });
+  assert.equal(accepted.status, 401);
 });

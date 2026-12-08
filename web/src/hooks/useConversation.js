@@ -47,7 +47,7 @@ export function useConversation(channelId, { onMessage, onAgentEvent, onFilesCha
   const [connection, setConnection] = useState('connecting')
   // watchdog 判定 SSE 僵尸后递增以重建连接。
   const [sseKey, setSseKey] = useState(0)
-  const [errorState, setErrorState] = useState({ channelId: null, message: '' })
+  const [errorState, setErrorState] = useState({ channelId: null, message: '', code: null })
   const [fanoutByMessage, setFanoutByMessage] = useState({})
   const idempotencyKeys = useRef(new Map())
   const channelRef = useRef(channelId)
@@ -211,9 +211,15 @@ export function useConversation(channelId, { onMessage, onAgentEvent, onFilesCha
       }
       return result
     } catch (reason) {
+      // 禁言是持久状态而非瞬时故障：重试不会成功，不追加「安全重试」后缀；
+      // 展示层按 code 渲染友好文案（含群主名）。
+      const muted = reason?.code === 'member_muted'
       setErrorState({
         channelId: targetId,
-        message: `${reason.message}. ${t('Your draft and idempotency key were retained; send again to retry safely.')}`,
+        code: reason?.code || null,
+        message: muted
+          ? reason.message
+          : `${reason.message}. ${t('Your draft and idempotency key were retained; send again to retry safely.')}`,
       })
       throw reason
     } finally {
@@ -230,8 +236,9 @@ export function useConversation(channelId, { onMessage, onAgentEvent, onFilesCha
     sending: sendingId === channelId,
     connection: !channelId ? 'idle' : current ? connection : 'connecting',
     error: visibleError,
+    errorCode: errorState.channelId === channelId ? errorState.code : null,
     fanoutByMessage: current ? fanoutByMessage : {},
-    clearError: () => setErrorState({ channelId: null, message: '' }),
+    clearError: () => setErrorState({ channelId: null, message: '', code: null }),
     loadOlder,
     locateMessage,
     sendMessage,

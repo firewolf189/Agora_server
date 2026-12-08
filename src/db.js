@@ -780,6 +780,33 @@ export function migrate(db) {
       version = 21;
     } catch (error) { db.exec("ROLLBACK"); throw error; }
   }
+
+  if (version < 22) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      // 群主禁言人类成员：muted_at 非空即禁言（可逆，置 NULL 解除）。
+      // 新库 schema.sql 已含该列，旧库在此补齐；PRAGMA 探测保证重入安全。
+      const columns = new Set(db.prepare("PRAGMA table_info(channel_member)").all().map((column) => column.name));
+      if (!columns.has("muted_at")) db.exec("ALTER TABLE channel_member ADD COLUMN muted_at TEXT");
+      db.exec("PRAGMA user_version = 22");
+      db.exec("COMMIT");
+      version = 22;
+    } catch (error) { db.exec("ROLLBACK"); throw error; }
+  }
+
+  if (version < 23) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      // 邀请链接支持在「已有邀请」里再次复制：明文 token 与哈希同存。
+      // 链接是能力 URL，DB 即信任边界（与云端凭证明文存储同口径）；
+      // 旧行 token 为 NULL，前端对其引导「重置链接」换新 token。
+      const columns = new Set(db.prepare("PRAGMA table_info(channel_invite)").all().map((column) => column.name));
+      if (!columns.has("token")) db.exec("ALTER TABLE channel_invite ADD COLUMN token TEXT");
+      db.exec("PRAGMA user_version = 23");
+      db.exec("COMMIT");
+      version = 23;
+    } catch (error) { db.exec("ROLLBACK"); throw error; }
+  }
 }
 
 export function normalizeMentionKey(value) {

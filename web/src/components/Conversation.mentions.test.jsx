@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { useState } from 'react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../i18n.jsx'
@@ -72,5 +73,75 @@ describe('quick wake-mentions row', () => {
     renderConversation()
     expect(screen.getByText('@Coder')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Collapse wake agents' })).not.toBeInTheDocument()
+  })
+})
+
+describe('@ completion includes invited humans', () => {
+  const alice = { id: 'h-2', name: 'alice@example.com', displayName: 'Alice' }
+  const currentUser = { id: 'h-1', name: 'chen', displayName: 'Chen' }
+
+  function renderWithHumans(humans) {
+    const onMentionsChange = vi.fn()
+    const conversation = {
+      messages: [], rootMessage: null, hasOlder: false, loading: false, loadingOlder: false,
+      sending: false, error: '', fanoutByMessage: {}, clearError: () => {},
+      loadOlder: async () => {}, locateMessage: async () => false,
+      sendMessage: async () => null, resetIdempotencyKey: () => {}, updateRoute: () => {},
+    }
+    function Harness() {
+      const [draft, setDraft] = useState('')
+      const [mentions, setMentions] = useState([])
+      return (
+        <I18nProvider>
+          <Conversation channel={channel} agents={[coder]} humans={humans} currentUser={currentUser}
+            conversation={conversation} draft={draft} onDraftChange={setDraft}
+            onOpenThread={() => {}} onSent={() => {}} scrollPositions={{ current: new Map() }}
+            mentions={mentions} onMentionsChange={(next) => { setMentions(next); onMentionsChange(next) }} />
+        </I18nProvider>
+      )
+    }
+    render(<Harness />)
+    return { onMentionsChange }
+  }
+
+  beforeEach(() => {
+    stubMatchMedia(false)
+  })
+
+  it('lists other humans (not myself) alongside agents when typing @', async () => {
+    const user = userEvent.setup()
+    renderWithHumans([alice, currentUser])
+    await user.type(screen.getByRole('textbox'), '@')
+    const menu = document.querySelector('.mention-menu')
+    expect(menu).toHaveTextContent('@Alice')
+    expect(menu).toHaveTextContent('Human member')
+    expect(menu).toHaveTextContent('@Coder')
+    expect(menu).not.toHaveTextContent('@Chen')
+  })
+
+  it('matches humans by account name prefix as well as display name', async () => {
+    const user = userEvent.setup()
+    renderWithHumans([alice])
+    await user.type(screen.getByRole('textbox'), '@ali')
+    expect(document.querySelector('.mention-menu')).toHaveTextContent('@Alice')
+  })
+
+  it('inserting a human writes plain text only, keeping structured ids agent-only', async () => {
+    const user = userEvent.setup()
+    const { onMentionsChange } = renderWithHumans([alice])
+    await user.type(screen.getByRole('textbox'), '@')
+    await user.click(screen.getByRole('button', { name: /@Alice/ }))
+    expect(screen.getByRole('textbox')).toHaveValue('@Alice ')
+    expect(onMentionsChange).toHaveBeenLastCalledWith([])
+  })
+
+  it('inserting an agent still records its structured id', async () => {
+    const user = userEvent.setup()
+    const { onMentionsChange } = renderWithHumans([alice])
+    await user.type(screen.getByRole('textbox'), '@Cod')
+    const menu = document.querySelector('.mention-menu')
+    await user.click(within(menu).getByRole('button', { name: /@Coder/ }))
+    expect(screen.getByRole('textbox')).toHaveValue('@Coder ')
+    expect(onMentionsChange).toHaveBeenLastCalledWith([{ id: 'coder', name: 'Coder' }])
   })
 })

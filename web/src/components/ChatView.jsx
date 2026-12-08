@@ -232,9 +232,19 @@ export default function ChatView({
       setActionNotice(t('You are no longer a member of this channel.'))
     }
   }, [loadChannels, onSelectChannel, selectedChannelId, t])
-  const handleMembersChanged = useCallback(() => {
+  const refreshMembers = useCallback((channelId) => api(`/api/channels/${encodeURIComponent(channelId)}/members`)
+    .then((data) => {
+      setMembersByChannel((current) => ({ ...current, [channelId]: data.agents }))
+      setHumansByChannel((current) => ({ ...current, [channelId]: data.humans || [] }))
+    }), [])
+  const handleMembersChanged = useCallback((payload) => {
     loadChannels().catch(() => {})
-  }, [loadChannels])
+    // 禁言/加入/移出只广播失效信号：重取受影响频道的成员，
+    // 否则被禁言者自己的「已禁言」徽章与输入框提示不会实时更新。
+    const affected = new Set([payload?.channelId, payload?.parentChannelId].filter(Boolean))
+    if (selectedChannelId && affected.has(selectedChannelId)) refreshMembers(selectedChannelId).catch(() => {})
+    if (threadId && (affected.has(threadId) || affected.has(selectedChannelId))) refreshMembers(threadId).catch(() => {})
+  }, [loadChannels, refreshMembers, selectedChannelId, threadId])
   const conversation = useConversation(selectedChannelId, {
     onMessage: handleMessage, onAgentEvent, onFilesChanged: handleFilesChanged,
     onTaskChanged: handleTaskChanged, onMembership: handleMembership,
@@ -260,29 +270,17 @@ export default function ChatView({
   useEffect(() => {
     if (!selectedChannelId) return undefined
     let cancelled = false
-    api(`/api/channels/${encodeURIComponent(selectedChannelId)}/members`)
-      .then((data) => {
-        if (!cancelled) {
-          setMembersByChannel((current) => ({ ...current, [selectedChannelId]: data.agents }))
-          setHumansByChannel((current) => ({ ...current, [selectedChannelId]: data.humans || [] }))
-        }
-      })
+    refreshMembers(selectedChannelId)
       .catch((reason) => { if (!cancelled) setActionError(reason.message) })
     return () => { cancelled = true }
-  }, [selectedChannelId])
+  }, [selectedChannelId, refreshMembers])
   useEffect(() => {
     if (!threadId) return undefined
     let cancelled = false
-    api(`/api/channels/${encodeURIComponent(threadId)}/members`)
-      .then((data) => {
-        if (!cancelled) {
-          setMembersByChannel((current) => ({ ...current, [threadId]: data.agents }))
-          setHumansByChannel((current) => ({ ...current, [threadId]: data.humans || [] }))
-        }
-      })
+    refreshMembers(threadId)
       .catch((reason) => { if (!cancelled) setActionError(reason.message) })
     return () => { cancelled = true }
-  }, [threadId])
+  }, [threadId, refreshMembers])
 
   function setContextPanel(update) {
     setPanelState((current) => {

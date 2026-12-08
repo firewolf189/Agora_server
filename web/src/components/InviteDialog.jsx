@@ -24,6 +24,7 @@ export default function InviteDialog({ channel, onClose }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [createdUrl, setCreatedUrl] = useState('')
+  const [confirmResetId, setConfirmResetId] = useState('')
 
   const load = useCallback(async () => {
     try {
@@ -83,6 +84,27 @@ export default function InviteDialog({ channel, onClose }) {
     }
   }
 
+  // 旧版邀请只存哈希、链接无法找回：重置换新 token（旧链接立即失效），
+  // 成功后直接复制新链接，列表行随即出现「复制链接」。
+  async function resetLink(invite) {
+    setBusy(invite.id)
+    setError('')
+    setNotice('')
+    setConfirmResetId('')
+    try {
+      const data = await api(`/api/channels/${encodeURIComponent(channel.id)}/invites/${encodeURIComponent(invite.id)}/reset-token`, { method: 'POST' })
+      await load()
+      await copy(data.url)
+    } catch (reason) {
+      setError(errorText(t, reason))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  // 已撤销/过期/用完的链接不再展示：列表只保留可复制、可撤销的有效邀请。
+  const activeInvites = invites.filter((invite) => invite.state === 'active')
+
   const stateLabel = (state) => ({
     active: t('Invite active'),
     revoked: t('Revoked'),
@@ -126,7 +148,7 @@ export default function InviteDialog({ channel, onClose }) {
           </form>
           {createdUrl && (
             <div className="invite-created" role="status">
-              <strong>{t('New invite link (shown only once)')}</strong>
+              <strong>{t('New invite link')}</strong>
               <div className="invite-created-row">
                 <input readOnly value={createdUrl} onFocus={(event) => event.target.select()} aria-label={t('Invite link')} />
                 <button type="button" className="secondary-action" onClick={() => copy(createdUrl)}>{t('Copy')}</button>
@@ -136,11 +158,11 @@ export default function InviteDialog({ channel, onClose }) {
           <h3>{t('Existing invites')}</h3>
           {!loaded ? (
             <div className="empty-state" role="status">{t('Loading…')}</div>
-          ) : invites.length === 0 ? (
-            <div className="empty-state">{t('No invites yet.')}</div>
+          ) : activeInvites.length === 0 ? (
+            <div className="empty-state">{invites.length === 0 ? t('No invites yet.') : t('No active invites.')}</div>
           ) : (
             <ul className="invite-list">
-              {invites.map((invite) => (
+              {activeInvites.map((invite) => (
                 <li key={invite.id} className={`invite-row invite-${invite.state}`}>
                   <div className="invite-row-main">
                     <span className={`invite-state invite-state-${invite.state}`}>{stateLabel(invite.state)}</span>
@@ -154,11 +176,34 @@ export default function InviteDialog({ channel, onClose }) {
                     {' · '}
                     {t('Expires {date}', { date: formatDate(invite.expiresAt) })}
                   </small>
-                  {invite.state === 'active' && (
+                  <div className="invite-actions">
+                    {invite.url ? (
+                      <button type="button" className="secondary-action" disabled={busy === invite.id}
+                        onClick={() => copy(invite.url)}>
+                        {t('Copy link')}
+                      </button>
+                    ) : (
+                      <button type="button" className="secondary-action" disabled={busy === invite.id}
+                        onClick={() => setConfirmResetId(invite.id)}>
+                        {t('Reset link')}
+                      </button>
+                    )}
                     <button type="button" className="secondary-action" disabled={busy === invite.id}
                       onClick={() => revoke(invite)}>
                       {busy === invite.id ? t('Revoking…') : t('Revoke')}
                     </button>
+                  </div>
+                  {confirmResetId === invite.id && (
+                    <div className="invite-reset-confirm" role="alert">
+                      <span>{t('Resetting makes the old link stop working immediately. Reset now?')}</span>
+                      <button type="button" className="danger-action" disabled={busy === invite.id}
+                        onClick={() => resetLink(invite)}>
+                        {busy === invite.id ? t('Resetting…') : t('Confirm reset')}
+                      </button>
+                      <button type="button" className="secondary-action" onClick={() => setConfirmResetId('')}>
+                        {t('Cancel')}
+                      </button>
+                    </div>
                   )}
                 </li>
               ))}

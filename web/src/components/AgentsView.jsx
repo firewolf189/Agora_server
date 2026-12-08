@@ -178,7 +178,7 @@ export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onS
           <p>{t('Machines, runtimes, and the agents that run on them.')}</p></div>
         <div className="resource-page-actions">
           <span className="resource-live"><span className={`status-dot ${eventsLive ? 'live' : 'reconnecting'}`}></span>{eventsLive ? t('Live updates') : t('Polling updates')}</span>
-          <button type="button" className="primary-action" onClick={() => setDialog('agent')} disabled={!machines.length}>{t('Add agent')}</button>
+          <button type="button" className="primary-action" data-tour="agent-add" onClick={() => setDialog('agent')} disabled={!machines.length}>{t('Add agent')}</button>
         </div>
       </header>
       {error && <div className="error-banner resource-error" role="alert">{error}<button type="button" onClick={() => setError('')} aria-label={t('Dismiss resource error')}>×</button></div>}

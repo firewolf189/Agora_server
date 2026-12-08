@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { ACTIVITY_THRESHOLDS } from "./activityBoard.js";
+import { writeAudit } from "./auditLog.js";
 import {
   accessibleAttachment,
   attachmentView,
@@ -14,6 +15,7 @@ import {
   addChannelMember,
   ALL_CHANNEL_NAME,
   assertChannelMember,
+  assertHumanNotMuted,
   createChannel,
   ensureDm,
   ensureGeneral,
@@ -872,10 +874,18 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
         const agent = ownAgent(db, body?.agentId, humanId);
         if (!agent) badRequest("agent_not_found", "agent does not exist");
         setChannelAgentMembership(channel, agent.id, true);
+        writeAudit(db, {
+          actor: req.ctx?.accountId || humanId,
+          action: "channel_agent_added",
+          targetRef: `${channel.id}:${agent.id}`,
+          reason: "member_added",
+        });
       }
       json(res, 200, {
         agents: channelAgentViews(channel.id),
-        humans: ["public", "private"].includes(channel.kind) ? humanChannelMembers(db, channel) : [],
+        // 讨论室与主频道同口径：thread 成员随父频道加入/移出双向同步，
+        // 人类列表供 @ 补全与成员面板使用，否则讨论室里 @ 不到任何人类。
+        humans: ["public", "private", "thread"].includes(channel.kind) ? humanChannelMembers(db, channel) : [],
       });
       return true;
     }
@@ -897,6 +907,12 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
       const agent = ownAgent(db, decodeURIComponent(memberMatch[2]), humanId);
       if (!agent) badRequest("agent_not_found", "agent does not exist");
       setChannelAgentMembership(channel, agent.id, false);
+      writeAudit(db, {
+        actor: req.ctx?.accountId || humanId,
+        action: "channel_agent_removed",
+        targetRef: `${channel.id}:${agent.id}`,
+        reason: "member_removed",
+      });
       json(res, 200, { agents: channelAgentViews(channel.id) });
       return true;
     }
@@ -1563,6 +1579,7 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
         }
         assertChannelMember(db, channel.id, human.id);
         assertChannelMember(db, channel.id, member.id);
+        assertHumanNotMuted(db, channel, human.id);
       } else {
         channel = ensureDm(db, human.id, member.id);
       }
@@ -1744,6 +1761,8 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
     }
 
     const body = parseJson(rawBody);
+    // 禁言只拦发言，不拦读取：GET 历史在上面已放行。
+    assertHumanNotMuted(db, channel, human.id);
     const content = typeof body?.content === "string" ? body.content : "";
     const attachmentIds = validateMessageAttachments(db, {
       uploaderAgentId: human.id,

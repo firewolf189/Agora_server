@@ -130,6 +130,17 @@ export function removeChannelMember(db, channelId, memberId) {
     .run(channelId, memberId);
 }
 
+// 人类成员离开/被移出时，其创建且仍在频道内的 Agent 随人移出（含子 thread）。
+export function removeAgentsCreatedBy(db, channelId, humanId) {
+  const agents = db.prepare(
+    `SELECT m.* FROM member m JOIN channel_member cm ON cm.member_id = m.id
+     WHERE cm.channel_id = ? AND cm.left_at IS NULL
+       AND m.kind = 'agent' AND m.deleted_at IS NULL AND m.creator_id = ?`,
+  ).all(channelId, humanId);
+  for (const agent of agents) removeChannelMember(db, channelId, agent.id);
+  return agents;
+}
+
 export function listChannelMembers(db, channelId) {
   return db.prepare(
     `SELECT m.*, cm.role AS channel_role, cm.joined_at, cm.muted_at
@@ -338,6 +349,21 @@ export function assertChannelMember(db, channelId, memberId) {
     const error = new Error("member is not in this channel");
     error.statusCode = 403;
     error.code = "channel_membership_required";
+    throw error;
+  }
+}
+
+// 禁言记在频道成员行上，讨论室（thread）继承父频道的禁言态：
+// 被禁言成员可读不可发言；群主不可被禁言由 API 层保证。
+export function assertHumanNotMuted(db, channel, memberId) {
+  const scopeId = channel.kind === "thread" ? channel.parent_channel_id : channel.id;
+  const row = db.prepare(
+    "SELECT muted_at FROM channel_member WHERE channel_id=? AND member_id=? AND left_at IS NULL",
+  ).get(scopeId, memberId);
+  if (row?.muted_at) {
+    const error = new Error("you are muted in this channel and cannot send messages");
+    error.statusCode = 403;
+    error.code = "member_muted";
     throw error;
   }
 }

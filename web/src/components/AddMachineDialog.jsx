@@ -69,13 +69,13 @@ export default function AddMachineDialog({ computers, onClose, onCreated }) {
         {!created ? (
           <form className="resource-form" onSubmit={submit}>
             <label htmlFor="machine-name">{t('Machine name')}</label>
-            <input id="machine-name" value={name} onChange={(event) => { setName(event.target.value); setError('') }}
+            <input id="machine-name" data-tour="machine-name" value={name} onChange={(event) => { setName(event.target.value); setError('') }}
               placeholder="构建机器2号" maxLength={64} autoFocus required />
             <p className="field-help">{t('A pending record is created first. Its credential is issued later by the official attach command.')}</p>
             {error && <div className="form-error" role="alert">{error}</div>}
             <div className="dialog-actions">
               <button type="button" className="secondary-action" onClick={onClose} disabled={pending}>{t('Cancel')}</button>
-              <button type="submit" className="primary-action" disabled={pending}>{pending ? t('Creating…') : t('Create machine')}</button>
+              <button type="submit" className="primary-action" data-tour="machine-create" disabled={pending}>{pending ? t('Creating…') : t('Create machine')}</button>
             </div>
           </form>
         ) : (
@@ -87,9 +87,9 @@ export default function AddMachineDialog({ computers, onClose, onCreated }) {
                 </li>
               ))}
             </ol>
-            <div className="command-block">
+            <div className="command-block" data-tour="machine-run">
               <div><strong>{t('One-command install and bind')}</strong><code>{created.attach.installCommand || created.attach.command}</code></div>
-              <button type="button" className="secondary-action" onClick={() => copyCommand('install', created.attach.installCommand || created.attach.command)}>
+              <button type="button" className="secondary-action" data-tour="machine-copy" onClick={() => copyCommand('install', created.attach.installCommand || created.attach.command)}>
                 {copied === 'install' ? t('Copied') : t('Copy command')}
               </button>
               {created.attach.installScriptUrl && <a className="text-button" href={created.attach.installScriptUrl} download>{t('Download script')}</a>}

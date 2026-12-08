@@ -174,11 +174,14 @@ export function createApp({
     // attach 在 handler 内自行鉴权：会话 / device JWT / 机器凭证三者其一。
     "/api/computer/attach",
   ]);
-  function requiresSession(pathname) {
+  function requiresSession(pathname, method) {
     if (!pathname.startsWith("/api/")) return false;
     if (PUBLIC_API_PATHS.has(pathname)) return false;
     // install.sh 是目标机 curl 自举入口（能力 URL，机器 id 不可猜），免登录。
     if (/^\/api\/computers\/[^/]+\/install\.sh$/.test(pathname)) return false;
+    // 邀请预览同为能力 URL（token 256bit 不可猜）：链接卡片爬虫与未登录落地页
+    // 都要读频道名/邀请人；accept 仍须会话，避免匿名占成员位。
+    if (method === "GET" && /^\/api\/invites\/[^/]+$/.test(pathname)) return false;
     return true;
   }
 
@@ -189,7 +192,7 @@ export function createApp({
         json(res, 200, { ok: true });
         return;
       }
-      if (requiresSession(url.pathname)) {
+      if (requiresSession(url.pathname, req.method)) {
         const token = bearerToken(req, url);
         const session = resolveSession(db, token) || resolveDeviceSession(db, token);
         if (!session) {

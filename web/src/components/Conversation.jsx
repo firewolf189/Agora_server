@@ -265,12 +265,33 @@ export default function Conversation({
   const locateNonce = useRef(null)
   const mentionQuery = mentionState.channelId === channel?.id ? mentionState.query : null
   const {
-    messages, rootMessage, hasOlder, loading, loadingOlder, sending, error,
+    messages, rootMessage, hasOlder, loading, loadingOlder, sending, error, errorCode,
     fanoutByMessage, clearError, loadOlder, locateMessage, sendMessage, resetIdempotencyKey, updateRoute,
   } = conversation
   const canBroadcast = channel?.kind !== 'dm'
-  const mentionSuggestions = useMemo(() => mentionQuery === null ? [] : agents.filter((agent) =>
-    agentDisplayName(agent).toLowerCase().startsWith(mentionQuery.toLowerCase())), [agents, mentionQuery])
+  // 自己被群主禁言：可读不可发言，输入框上方常驻提示并禁用发送（服务端同样拦截）。
+  const selfMuted = humans.some((human) => human?.id === currentUser?.id && human.mutedAt)
+  // 禁言报错渲染为友好文案：带上群主名，引导联系群主解除，而非暴露服务端英文原文。
+  const channelOwner = humans.find((human) => human?.role === 'owner')
+  const displayError = errorCode === 'member_muted'
+    ? (channelOwner
+      ? t('You have been muted in this channel by the owner. Please contact {name}.', { name: channelOwner.displayName || channelOwner.name })
+      : t('You have been muted in this channel by the owner. Please contact the owner.'))
+    : error
+  // 被邀请的人类也是频道成员：@ 补全要能选到他们（排除自己）。
+  const mentionableHumans = useMemo(() => humans.filter((human) => human?.id && human.id !== currentUser?.id),
+    [humans, currentUser])
+  const mentionSuggestions = useMemo(() => {
+    if (mentionQuery === null) return []
+    const query = mentionQuery.toLowerCase()
+    // 显示名与账号名都参与前缀匹配，和服务端按 name/display_name 解析提及的口径一致。
+    const matches = (member) => [member?.displayName, member?.name]
+      .some((value) => String(value || '').toLowerCase().startsWith(query))
+    return [
+      ...agents.filter(matches).map((agent) => ({ kind: 'agent', member: agent })),
+      ...mentionableHumans.filter(matches).map((human) => ({ kind: 'human', member: human })),
+    ]
+  }, [agents, mentionableHumans, mentionQuery])
   const showAllSuggestion = mentionQuery !== null && canBroadcast
     && 'all'.startsWith(mentionQuery.toLowerCase())
   const hasMentionSuggestions = showAllSuggestion || mentionSuggestions.length > 0
@@ -373,7 +394,10 @@ export default function Conversation({
     resetIdempotencyKey()
     onDraftChange(nextContent)
     const retained = reconcileMentions(mentions, nextContent)
-    onMentionsChange?.(target === 'all' || retained.some((mention) => mention.id === target.id)
+    // 人类提及只插文本：服务端按名字解析人类，structured ids 约定只装 agent，
+    // 写入人类 id 会被忽略还会把纯文本 agent 推导抑制掉。
+    const isHuman = target !== 'all' && mentionableHumans.some((human) => human.id === target.id)
+    onMentionsChange?.(target === 'all' || isHuman || retained.some((mention) => mention.id === target.id)
       ? retained
       : [...retained, { id: target.id, name }])
     setMentionQuery(null)
@@ -464,7 +488,7 @@ export default function Conversation({
   }
 
   async function submit() {
-    if (!channel || sending || uploadingCount > 0) return
+    if (!channel || sending || uploadingCount > 0 || selfMuted) return
     const ready = pending.filter((item) => item.status === 'ready')
     if (!draft.trim() && !ready.length) return
     const channelId = channel.id
@@ -517,7 +541,7 @@ export default function Conversation({
 
   return (
     <>
-      {error && <div className="error-banner" role="alert">{error}<button onClick={clearError} aria-label={t('Dismiss error')}>×</button></div>}
+      {displayError && <div className="error-banner" role="alert">{displayError}<button onClick={clearError} aria-label={t('Dismiss error')}>×</button></div>}
       <section className="message-scroll" aria-label={t('{name} messages', { name: conversationName })} ref={scrollRef}
         onScroll={(event) => {
           if (loading) return
@@ -563,6 +587,11 @@ export default function Conversation({
           )}
         </div>
         <form className="composer" onSubmit={(event) => { event.preventDefault(); void submit() }}>
+          {selfMuted && (
+            <div className="composer-muted-note" role="status">
+              {t('You are muted in this channel. You can read messages but cannot send.')}
+            </div>
+          )}
           {mentionQuery !== null && hasMentionSuggestions && (
             <div className="mention-menu">
               {showAllSuggestion && (
@@ -571,10 +600,12 @@ export default function Conversation({
                   <span><strong>@all</strong><small>{t('All agents in this channel')}</small></span>
                 </button>
               )}
-              {mentionSuggestions.map((agent) => (
-                <button type="button" key={agent.id} onClick={() => insertMention(agent)}>
-                  <span className="avatar small">{agentDisplayName(agent).slice(0, 1).toUpperCase()}</span>
-                  <span><strong>@{agentDisplayName(agent)}</strong><small>{runtimeLabel(agent.runtime)} · {t(agentPresence(agent).label)}</small></span>
+              {mentionSuggestions.map(({ kind, member }) => (
+                <button type="button" key={`${kind}:${member.id}`} onClick={() => insertMention(member)}>
+                  <span className="avatar small">{agentDisplayName(member).slice(0, 1).toUpperCase()}</span>
+                  <span><strong>@{agentDisplayName(member)}</strong><small>{kind === 'human'
+                    ? t('Human member')
+                    : `${runtimeLabel(member.runtime)} · ${t(agentPresence(member).label)}`}</small></span>
                 </button>
               ))}
             </div>
@@ -619,7 +650,7 @@ export default function Conversation({
               📎 {t('Attach files')}
             </button>
             <button className="send-button" type="submit"
-              disabled={(!draft.trim() && !readyAttachments.length) || sending || uploadingCount > 0}>
+              disabled={selfMuted || (!draft.trim() && !readyAttachments.length) || sending || uploadingCount > 0}>
               {sending ? t('Sending…') : t('Send message')}
             </button>
           </div>

@@ -84,6 +84,8 @@ export default function ContextPanel({
     && ['public', 'private'].includes(managedChannel.kind))
   const isManager = Boolean(currentUser && (currentUser.role === 'admin'
     || (managedChannel?.ownerId && managedChannel.ownerId === currentUser.id)))
+  // 禁言是群主专属治理动作：admin 也不显示入口（与服务端口径一致）。
+  const isOwner = Boolean(currentUser && managedChannel?.ownerId === currentUser.id)
   const removableHumans = channelHumans.filter((human) => human.accountId
     && human.id !== currentUser?.id && human.role !== 'owner')
 
@@ -116,6 +118,23 @@ export default function ContextPanel({
       )
       onChannelHumansChange?.(managedChannel.id, result.humans || [])
       setConfirmRemove(null)
+    } catch (reason) {
+      setMembershipError(reason.message)
+    } finally {
+      setMembershipBusy('')
+    }
+  }
+
+  async function muteHuman(human, muted) {
+    if (!managedChannel || membershipBusy) return
+    setMembershipBusy(human.accountId)
+    setMembershipError('')
+    try {
+      const result = await api(
+        `/api/channels/${encodeURIComponent(managedChannel.id)}/members/${encodeURIComponent(human.accountId)}/mute`,
+        { method: 'POST', body: JSON.stringify({ muted }) },
+      )
+      onChannelHumansChange?.(managedChannel.id, result.humans || [])
     } catch (reason) {
       setMembershipError(reason.message)
     } finally {
@@ -175,21 +194,32 @@ export default function ContextPanel({
                     <span className={`member-role member-role-${human.role || 'member'}`}>
                       {human.role === 'owner' ? t('Owner') : t('Channel member')}
                     </span>
+                    {human.mutedAt && <span className="member-role member-role-muted">{t('Muted')}</span>}
                   </div>
                   {human.joinedAt && <small>{t('Joined {date}', { date: new Date(human.joinedAt).toLocaleDateString('zh-CN') })}</small>}
-                  {isManager && removableHumans.some((removable) => removable === human) && (
-                    confirmRemove === human.accountId ? (
-                      <div className="human-remove-confirm">
-                        <span>{t('Remove {name} from this channel?', { name: human.displayName || human.name })}</span>
-                        <button type="button" className="danger-action" disabled={membershipBusy === human.accountId}
-                          onClick={() => removeHuman(human)}>
-                          {membershipBusy === human.accountId ? t('Removing…') : t('Confirm remove')}
+                  {(isManager || isOwner) && removableHumans.some((removable) => removable === human) && (
+                    <div className="human-actions">
+                      {isOwner && (
+                        <button type="button" className="secondary-action" disabled={membershipBusy === human.accountId}
+                          onClick={() => muteHuman(human, !human.mutedAt)}>
+                          {membershipBusy === human.accountId
+                            ? (human.mutedAt ? t('Unmuting…') : t('Muting…'))
+                            : (human.mutedAt ? t('Unmute') : t('Mute'))}
                         </button>
-                        <button type="button" className="secondary-action" onClick={() => setConfirmRemove(null)}>{t('Cancel')}</button>
-                      </div>
-                    ) : (
-                      <button type="button" className="secondary-action" onClick={() => setConfirmRemove(human.accountId)}>{t('Remove')}</button>
-                    )
+                      )}
+                      {isManager && (confirmRemove === human.accountId ? (
+                        <div className="human-remove-confirm">
+                          <span>{t('Remove {name} from this channel?', { name: human.displayName || human.name })}</span>
+                          <button type="button" className="danger-action" disabled={membershipBusy === human.accountId}
+                            onClick={() => removeHuman(human)}>
+                            {membershipBusy === human.accountId ? t('Removing…') : t('Confirm remove')}
+                          </button>
+                          <button type="button" className="secondary-action" onClick={() => setConfirmRemove(null)}>{t('Cancel')}</button>
+                        </div>
+                      ) : (
+                        <button type="button" className="secondary-action" onClick={() => setConfirmRemove(human.accountId)}>{t('Remove')}</button>
+                      ))}
+                    </div>
                   )}
                 </li>
               ))}
@@ -207,6 +237,7 @@ export default function ContextPanel({
               <button type="button" className="primary-action" onClick={() => updateMembership(candidate, true)}
                 disabled={!candidate || Boolean(membershipBusy)}>{membershipBusy === candidate ? t('Adding…') : t('Add to channel')}</button>
             </div>
+            <p>{t('Only agents you created can be added.')}</p>
             <p>{t('Membership is scoped to this channel. Other channels are not changed.')}</p>
             {membershipError && <div className="form-error" role="alert">{membershipError}</div>}
           </section>}

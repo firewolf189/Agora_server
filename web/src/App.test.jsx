@@ -465,6 +465,7 @@ describe('chat workspace', () => {
     const panel = await screen.findByRole('complementary', { name: 'Channel agents' })
     expect(within(panel).getByText('@Planner')).toBeInTheDocument()
     expect(within(panel).queryByText('@Coder')).not.toBeInTheDocument()
+    expect(within(panel).getByText('Only agents you created can be added.')).toBeInTheDocument()
 
     await user.selectOptions(screen.getByLabelText('Agent to add'), 'coder')
     await user.click(screen.getByRole('button', { name: 'Add to channel' }))

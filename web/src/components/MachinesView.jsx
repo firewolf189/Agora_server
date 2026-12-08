@@ -106,14 +106,14 @@ function MachineDialog({ machine, onClose, onSave, onDelete }) {
           <div><dt>{t('Runtime drivers detected')}</dt><dd>{machine.runtimes?.map(runtimeLabel).join(', ') || t('None reported')}</dd></div>
           <div><dt>{t('Agents')}</dt><dd>{machine.agentCount || 0}</dd></div>
         </dl>
-        {(machine.status === 'waiting_attach' || machine.status === 'offline' || machine.status === 'connecting') && <div className="attach-instructions">
+        {(machine.status === 'waiting_attach' || machine.status === 'offline' || machine.status === 'connecting') && <div className="attach-instructions" data-tour="machine-run">
           <h3>{machine.status === 'offline' ? t('Rebind machine') : t('Continue binding')}</h3>
           <p>{machine.installCommand
             ? t('Run this command on the target machine. It downloads, installs, binds, and starts the daemon automatically. The existing machine ID is preserved.')
             : t('Run this command on the target machine, then start the daemon. The existing machine ID is preserved.')}</p>
           <pre><code>{command || machine.installCommand || machine.attachCommand}</code></pre>
           <div className="attach-actions">
-            <button type="button" className="secondary-action" onClick={() => copyText('install', command || machine.installCommand || machine.attachCommand)}>
+            <button type="button" className="secondary-action" data-tour="machine-copy" onClick={() => copyText('install', command || machine.installCommand || machine.attachCommand)}>
               {copied === 'install' ? t('Copied') : t('Copy command')}
             </button>
             {machine.installScriptUrl && <a className="text-button" href={machine.installScriptUrl} download>{t('Download script')}</a>}
@@ -231,7 +231,7 @@ export function MachinesView({ machines, onCreate, onUpdate, onDelete, onViewAge
   }
 
   return <main className="agents-view machines-view">
-    <header className="resource-page-header"><div><p className="eyebrow">MAP</p><h1>{t('Machines')}</h1><p>{t('Bind computers, inspect daemon status, and manage server-side machine records.')}</p></div><button className="primary-action" onClick={() => setAdding(true)}>{t('Add machine')}</button></header>
+    <header className="resource-page-header"><div><p className="eyebrow">MAP</p><h1>{t('Machines')}</h1><p>{t('Bind computers, inspect daemon status, and manage server-side machine records.')}</p></div><button className="primary-action" data-tour="machine-add" onClick={() => setAdding(true)}>{t('Add machine')}</button></header>
     <p className="resource-note">{t('Deleting a machine removes its server record and credentials. It never deletes the remote daemon, workspaces, or session files.')}</p>
     {notice && <p className="form-success" role="status">{notice}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}

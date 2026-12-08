@@ -60,7 +60,7 @@ describe('InviteDialog', () => {
     await screen.findByText('拉新同学')
     fireEvent.change(screen.getByLabelText('备注（可选）'), { target: { value: '新人' } })
     fireEvent.click(screen.getByText('生成邀请链接'))
-    expect(await screen.findByText('新邀请链接（仅显示这一次）')).toBeInTheDocument()
+    expect(await screen.findByText('新邀请链接')).toBeInTheDocument()
     const link = screen.getByLabelText('邀请链接')
     expect(link.value).toBe('https://ai-town.cn/app/join/tok-2?utm_source=invite')
     fireEvent.click(screen.getByText('复制'))
@@ -121,5 +121,54 @@ describe('InviteDialog', () => {
     await screen.findByText('还没有邀请。')
     fireEvent.click(screen.getByText('生成邀请链接'))
     expect(await screen.findByText('本小时创建的邀请过多，请稍后再试。')).toBeInTheDocument()
+  })
+
+  it('hides revoked/expired/exhausted invites and re-copies the active link', async () => {
+    const active = { ...INVITE, url: 'https://ai-town.cn/app/join/tok-1?utm_source=invite' }
+    api.mockResolvedValue({
+      invites: [
+        active,
+        { ...INVITE, id: 'inv-r', note: '撤销的', state: 'revoked' },
+        { ...INVITE, id: 'inv-e', note: '过期的', state: 'expired' },
+        { ...INVITE, id: 'inv-u', note: '用完的', state: 'exhausted' },
+      ],
+    })
+    renderDialog()
+    await screen.findByText('拉新同学')
+    expect(screen.queryByText('撤销的')).toBeNull()
+    expect(screen.queryByText('过期的')).toBeNull()
+    expect(screen.queryByText('用完的')).toBeNull()
+    expect(screen.queryByText('已撤销')).toBeNull()
+    fireEvent.click(screen.getByText('复制链接'))
+    await waitFor(() => expect(copyText).toHaveBeenCalledWith(active.url))
+    expect(await screen.findByText('邀请链接已复制。')).toBeInTheDocument()
+  })
+
+  it('legacy invite without stored url resets behind a confirmation and copies the new link', async () => {
+    const newUrl = 'https://ai-town.cn/app/join/tok-reset?utm_source=invite'
+    let resetDone = false
+    api.mockImplementation((path, options = {}) => {
+      if (options.method === 'POST' && path.endsWith('/reset-token')) {
+        resetDone = true
+        return Promise.resolve({ invite: { ...INVITE, url: newUrl }, url: newUrl })
+      }
+      return Promise.resolve({ invites: [resetDone ? { ...INVITE, url: newUrl } : INVITE] })
+    })
+    renderDialog()
+    await screen.findByText('拉新同学')
+    expect(screen.queryByText('复制链接')).toBeNull()
+    fireEvent.click(screen.getByText('重置链接'))
+    expect(await screen.findByText('重置后旧链接将立即失效，确认重置？')).toBeInTheDocument()
+    // 取消不发起请求。
+    fireEvent.click(screen.getByText('取消'))
+    await waitFor(() => expect(screen.queryByText('重置后旧链接将立即失效，确认重置？')).toBeNull())
+    expect(api.mock.calls.some(([path]) => path.endsWith('/reset-token'))).toBe(false)
+    fireEvent.click(screen.getByText('重置链接'))
+    fireEvent.click(await screen.findByText('确认重置'))
+    await waitFor(() => expect(api).toHaveBeenCalledWith(
+      '/api/channels/ch-1/invites/inv-1/reset-token', { method: 'POST' },
+    ))
+    await waitFor(() => expect(copyText).toHaveBeenCalledWith(newUrl))
+    expect(await screen.findByText('复制链接')).toBeInTheDocument()
   })
 })

@@ -6033,14 +6033,18 @@ button.task-badge:hover {
 }
 
 /* ---- B1-2 群聊邀请人类：加入页 / 邀请弹窗 / 成员分组 ---- */
+/* 不复用 app-shell 的四行 grid：单子节点会被自动放进 64px 顶栏行，
+   place-items:center 在 64px 行内居中使卡片上半截溢出视口被 overflow:hidden 裁掉。
+   flex + margin:auto 才是真居中；小屏溢出时 auto margin 归 0，退化为顶对齐可滚动。 */
 .join-shell {
-  display: grid;
-  place-items: center;
+  display: flex;
   min-height: 100dvh;
   padding: 24px;
+  overflow: auto;
 }
 
 .join-card {
+  margin: auto;
   width: min(440px, 100%);
   padding: 28px;
   border: 1px solid var(--border);
@@ -6187,6 +6191,21 @@ button.task-badge:hover {
   color: var(--text-muted);
 }
 
+.invite-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.invite-reset-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--text-muted);
+}
+
 .member-role {
   padding: 1px 8px;
   border-radius: 999px;
@@ -6207,6 +6226,27 @@ button.task-badge:hover {
   flex-wrap: wrap;
 }
 
+.human-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.member-role-muted {
+  background: rgba(220, 38, 38, 0.08);
+  color: #b91c1c;
+}
+
+.composer-muted-note {
+  margin: 0 14px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #fdf1dd;
+  color: #8a5a11;
+  font-size: 10px;
+}
+
 .danger-action {
   padding: 4px 10px;
   border: 1px solid #d9b3ad;
@@ -6215,4 +6255,44 @@ button.task-badge:hover {
   color: #9c3226;
   font-size: 12px;
   cursor: pointer;
+}
+
+/* 存量用户轻量引导：移动虚线框罩住导航按钮（data-tour 锚点）+ 跟随气泡 */
+.onboarding-tour-ring {
+  position: fixed;
+  z-index: 70;
+  pointer-events: none;
+  border: 2px dashed var(--accent-strong, #6c5ce7);
+  border-radius: 10px;
+  box-shadow: 0 0 0 4px var(--accent-soft, rgba(108, 92, 231, 0.15));
+  transition: top 0.35s ease, left 0.35s ease, width 0.35s ease, height 0.35s ease;
+  animation: onboarding-tour-pulse 1.6s ease-in-out infinite;
+}
+@keyframes onboarding-tour-pulse {
+  0%, 100% { box-shadow: 0 0 0 4px var(--accent-soft, rgba(108, 92, 231, 0.15)); }
+  50% { box-shadow: 0 0 0 8px var(--accent-soft, rgba(108, 92, 231, 0.08)); }
+}
+.onboarding-tour-tip {
+  position: fixed;
+  z-index: 71;
+  width: 272px;
+  padding: 12px 14px;
+  border: 1px solid var(--accent-border, #b9b3f0);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  transition: top 0.35s ease, left 0.35s ease, bottom 0.35s ease;
+}
+.onboarding-tour-tip small { display: block; font-size: 11px; color: var(--text-muted); }
+.onboarding-tour-tip strong { display: block; margin-top: 2px; font-size: 13px; }
+.onboarding-tour-tip p { margin: 6px 0 10px; font-size: 12px; color: var(--text-muted); }
+.onboarding-tour-actions { display: flex; align-items: center; gap: 10px; }
+.onboarding-tour-skip {
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-decoration: underline;
 }

@@ -282,29 +282,29 @@ export default function AddAgentDialog({ computers, initialComputerId, agent = n
         {!created ? (
           <form className="resource-form agent-form" onSubmit={(event) => submit(event, restartRequired)}>
             <div className="form-grid">
-              {!editing && <div><label htmlFor="agent-name">{t('Internal name')}</label><input id="agent-name" value={draft.name}
+              {!editing && <div><label htmlFor="agent-name">{t('Internal name')}</label><input id="agent-name" data-tour="agent-name" value={draft.name}
                 onChange={(event) => update('name', event.target.value)} placeholder="reviewer" maxLength={64} autoFocus required /></div>}
-              <div><label htmlFor="agent-display-name">{t('Display name')}</label><input id="agent-display-name" value={draft.displayName}
+              <div><label htmlFor="agent-display-name">{t('Display name')}</label><input id="agent-display-name" data-tour="agent-display" value={draft.displayName}
                 onChange={(event) => update('displayName', event.target.value)} placeholder={t('Review Agent')} maxLength={128} autoFocus={editing} required
                 aria-invalid={displayNameError ? 'true' : undefined} aria-describedby={displayNameError ? 'agent-display-name-error' : undefined} />
                 {displayNameError && <div id="agent-display-name-error" className="form-error" role="alert">{displayNameError}</div>}</div>
-              <div><label htmlFor="agent-computer">{t('Machine')}</label><select id="agent-computer" value={draft.computerId}
+              <div><label htmlFor="agent-computer">{t('Machine')}</label><select id="agent-computer" data-tour="agent-machine" value={draft.computerId}
                 onChange={(event) => selectComputer(event.target.value)} required>
                 {!computers.length && <option value="">{t('No machines')}</option>}
                 {computers.map((computer) => <option key={computer.id} value={computer.id}>{computer.displayName || computer.name} · {computer.status}</option>)}
               </select></div>
-              <div><label htmlFor="agent-runtime">{t('Runtime')}</label><select id="agent-runtime" value={draft.runtime}
+              <div><label htmlFor="agent-runtime">{t('Runtime')}</label><select id="agent-runtime" data-tour="agent-runtime" value={draft.runtime}
                 onChange={(event) => selectRuntime(event.target.value)} disabled={!runtimes.length} required>
                 {!runtimes.length && <option value="">{t('No runtimes reported')}</option>}
                 {runtimes.map((runtime) => <option key={runtime} value={runtime}>{runtimeLabel(runtime)}</option>)}
               </select></div>
             </div>
             <label htmlFor="agent-description">{t('Description')} {!editing && <span>({t('required')})</span>}</label>
-            <textarea id="agent-description" value={draft.description} rows={6} maxLength={4000} required={!editing}
+            <textarea id="agent-description" data-tour="agent-description" value={draft.description} rows={6} maxLength={4000} required={!editing}
               onChange={(event) => update('description', event.target.value)}
               placeholder={t('Define this agent’s role, tasks, responsibility boundaries, and output requirements.')} />
             <label htmlFor="agent-model">{draft.runtime === 'fam' ? t('FAM Agent Code') : t('Model')}</label>
-            <input id="agent-model" value={draft.model} onChange={(event) => update('model', event.target.value)}
+            <input id="agent-model" data-tour="agent-model" value={draft.model} onChange={(event) => update('model', event.target.value)}
               placeholder={draft.runtime === 'fam' ? 'cc_test' : 'provider/model'} maxLength={128} list="agent-model-options" autoComplete="off" required />
             <datalist id="agent-model-options">
               {detection.models.map((model) => <option key={model.id} value={model.id}
@@ -373,7 +373,7 @@ export default function AddAgentDialog({ computers, initialComputerId, agent = n
               {restartRequired && <button type="button" className="secondary-action" onClick={(event) => submit(event, false)} disabled={pending}>
                 {pendingAction === 'save' ? t('Saving…') : t('Save only')}
               </button>}
-              <button type="submit" className="primary-action" disabled={pending || !selectedComputer || !runtimes.length}>
+              <button type="submit" className="primary-action" data-tour="agent-create" disabled={pending || !selectedComputer || !runtimes.length}>
                 {pendingAction === 'restart' ? t('Restarting…') : pendingAction === 'save' ? t('Saving…')
                   : editing && restartRequired ? t('Save and restart agent') : editing ? t('Save changes') : t('Create agent')}
               </button>

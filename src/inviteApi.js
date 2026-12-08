@@ -1,9 +1,13 @@
 import crypto from "node:crypto";
 import { hashSignupIp } from "./attribution.js";
-import { ALL_CHANNEL_NAME, addChannelMember, assertChannelMember, getChannelById, listChannelMembers, removeChannelMember } from "./channels.js";
+import { bearerToken, resolveDeviceSession, resolveSession } from "./auth.js";
+import { writeAudit } from "./auditLog.js";
+import { ALL_CHANNEL_NAME, addChannelMember, assertChannelMember, getChannelById, listChannelMembers, removeAgentsCreatedBy, removeChannelMember } from "./channels.js";
 import { config } from "./config.js";
 import { now, withTransaction } from "./db.js";
 import { uuid } from "./ids.js";
+import { appendMessage } from "./messages.js";
+import { ensureSystemMember, SYSTEM_SENDER_ID } from "./reminderScheduler.js";
 import { getClientIp } from "./requestIp.js";
 
 const INVITE_KINDS = new Set(["public", "private"]);
@@ -41,7 +45,7 @@ function inviteState(invite, at = Date.now()) {
 // 频道人类成员视图：role 以 channel.owner_id 判定，不依赖 channel_member.role。
 export function humanChannelMembers(db, channel) {
   return db.prepare(
-    `SELECT cm.joined_at, m.id AS member_id, m.name, m.display_name,
+    `SELECT cm.joined_at, cm.muted_at, m.id AS member_id, m.name, m.display_name,
             a.id AS account_id
      FROM channel_member cm
      JOIN member m ON m.id = cm.member_id
@@ -55,14 +59,8 @@ export function humanChannelMembers(db, channel) {
     displayName: row.display_name || row.name,
     role: channel.owner_id === row.member_id ? "owner" : "member",
     joinedAt: row.joined_at,
+    mutedAt: row.muted_at || null,
   }));
-}
-
-function writeAudit(db, { actor, action, targetRef, reason }) {
-  db.prepare(
-    `INSERT INTO admin_audit (id, actor, action, target, target_ref, reason, created_at)
-     VALUES (?,?,?,?,?,?,?)`,
-  ).run(uuid(), actor, action, "channel", targetRef, reason, now());
 }
 
 export function createInviteApi({ db, hub, publicUrl }) {
@@ -106,6 +104,50 @@ export function createInviteApi({ db, hub, publicUrl }) {
     return req.ctx?.role === "admin" || channel.owner_id === humanId;
   }
 
+  // 人类离开/被移出时级联移出其带入的 Agent，并留审计与频道回执。
+  function cascadeAgentsOf(channel, humanId, { actor, reason }) {
+    const agents = removeAgentsCreatedBy(db, channel.id, humanId);
+    for (const agent of agents) {
+      writeAudit(db, {
+        actor,
+        action: "channel_agent_removed",
+        targetRef: `${channel.id}:${agent.id}`,
+        reason,
+      });
+    }
+    return agents;
+  }
+
+  function emitAgentRosterChanges(channel, agents) {
+    for (const agent of agents) {
+      hub?.events.emit("channel.membership", {
+        channelId: channel.id,
+        parentChannelId: channel.parent_channel_id || null,
+        memberId: agent.id,
+        member: false,
+      });
+    }
+  }
+
+  function notifyCascadeReceipt(channel, humanId, agents) {
+    if (!agents.length) return;
+    try {
+      ensureSystemMember(db);
+      const human = db.prepare("SELECT name, display_name FROM member WHERE id = ?").get(humanId);
+      const label = human?.display_name || human?.name || "该成员";
+      const names = agents.map((agent) => `「${agent.display_name || agent.name}」`).join("、");
+      const { message } = appendMessage(db, {
+        channelId: channel.id,
+        senderId: SYSTEM_SENDER_ID,
+        senderType: "system",
+        content: `@${label} 的 Agent ${names} 已随其移出本频道。`,
+      });
+      hub?.noteMessage?.(message);
+    } catch {
+      // 回执是体验兜底，失败不影响成员移出主流程
+    }
+  }
+
   function requireManager(req, channel, humanId) {
     if (!isManager(req, channel, humanId)) {
       throw apiError(403, "channel_owner_required", "only the channel owner or an admin can manage invites");
@@ -125,7 +167,15 @@ export function createInviteApi({ db, hub, publicUrl }) {
       lastUsedAt: invite.last_used_at || null,
       state: inviteState(invite),
       createdByDisplayName: inviter ? inviter.display_name || inviter.name : null,
+      // v23 起明文 token 落库，列表可再次复制；旧行无 token 返回 null，
+      // 前端引导重置链接。
+      url: invite.token ? inviteUrl(invite.token, invite.channel_id) : null,
     };
+  }
+
+  function inviteUrl(token, channelId) {
+    const base = String(publicUrl || "").replace(/\/+$/, "");
+    return `${base}/app/join/${token}?utm_source=invite&utm_medium=channel&utm_campaign=${encodeURIComponent(channelId)}`;
   }
 
   function requireInviteByToken(token) {
@@ -155,9 +205,16 @@ export function createInviteApi({ db, hub, publicUrl }) {
       const inviter = invite.created_by_id
         ? db.prepare("SELECT name, display_name FROM member WHERE id = ?").get(invite.created_by_id)
         : null;
-      const alreadyMember = Boolean(db.prepare(
+      // preview 是免会话能力 URL（req.ctx 不会被设置）：alreadyMember 必须按
+      // 请求实际携带的会话判定，匿名/无效 token 视为非成员。若回退 config.humanId
+      // （admin），群主恰为 admin 时恒返回 true，加入页只剩「你已是成员」，
+      // 被移出的人类永远点不到「加入频道」。
+      const previewToken = bearerToken(req, url);
+      const previewSession = resolveSession(db, previewToken) || resolveDeviceSession(db, previewToken);
+      const previewHumanId = previewSession?.humanId || null;
+      const alreadyMember = previewHumanId ? Boolean(db.prepare(
         "SELECT 1 AS ok FROM channel_member WHERE channel_id=? AND member_id=? AND left_at IS NULL",
-      ).get(channel.id, humanId));
+      ).get(channel.id, previewHumanId)) : false;
       json(res, 200, {
         channel: { id: channel.id, name: channel.name, description: channel.description || null },
         inviterName: inviter ? inviter.display_name || inviter.name : null,
@@ -241,10 +298,10 @@ export function createInviteApi({ db, hub, publicUrl }) {
       withTransaction(db, () => {
         db.prepare(
           `INSERT INTO channel_invite
-             (id, channel_id, token_hash, created_by_id, note, created_at, expires_at, max_uses, used_count)
-           VALUES (?,?,?,?,?,?,?,?,0)`,
+             (id, channel_id, token_hash, token, created_by_id, note, created_at, expires_at, max_uses, used_count)
+           VALUES (?,?,?,?,?,?,?,?,?,0)`,
         ).run(
-          inviteId, channel.id, tokenDigest(token), humanId, note, createdAt, expiresAt,
+          inviteId, channel.id, tokenDigest(token), token, humanId, note, createdAt, expiresAt,
           body?.oneTime ? 1 : null,
         );
         writeAudit(db, {
@@ -254,11 +311,10 @@ export function createInviteApi({ db, hub, publicUrl }) {
           reason: note || "channel invite",
         });
       });
-      const base = String(publicUrl || "").replace(/\/+$/, "");
       const invite = db.prepare("SELECT * FROM channel_invite WHERE id = ?").get(inviteId);
       json(res, 201, {
         invite: inviteView(invite),
-        url: `${base}/app/join/${token}?utm_source=invite&utm_medium=channel&utm_campaign=${encodeURIComponent(channel.id)}`,
+        url: inviteUrl(token, channel.id),
       });
       return true;
     }
@@ -286,6 +342,36 @@ export function createInviteApi({ db, hub, publicUrl }) {
       return true;
     }
 
+    // 重置链接：v23 之前创建的邀请只存哈希、无法再复制，群主可换新 token
+    // （旧链接立即失效），保留备注/有效期/已用次数不变。仅 active 可重置。
+    const inviteResetMatch = url.pathname.match(/^\/api\/channels\/([^/]+)\/invites\/([^/]+)\/reset-token$/);
+    if (inviteResetMatch && req.method === "POST") {
+      const channel = requireInviteChannel(inviteResetMatch[1]);
+      requireManager(req, channel, humanId);
+      const invite = db.prepare(
+        "SELECT * FROM channel_invite WHERE id = ? AND channel_id = ?",
+      ).get(decodeURIComponent(inviteResetMatch[2]), channel.id);
+      if (!invite) throw apiError(404, "invite_not_found", "invite does not exist");
+      const state = inviteState(invite);
+      if (state !== "active") {
+        throw apiError(400, `invite_${state}`, "only an active invite can be reset");
+      }
+      const token = crypto.randomBytes(32).toString("base64url");
+      withTransaction(db, () => {
+        db.prepare("UPDATE channel_invite SET token_hash = ?, token = ? WHERE id = ?")
+          .run(tokenDigest(token), token, invite.id);
+        writeAudit(db, {
+          actor: req.ctx?.accountId || humanId,
+          action: "channel_invite_token_reset",
+          targetRef: `${channel.id}:${invite.id}`,
+          reason: invite.note || "channel invite",
+        });
+      });
+      const updated = db.prepare("SELECT * FROM channel_invite WHERE id = ?").get(invite.id);
+      json(res, 200, { invite: inviteView(updated), url: inviteUrl(token, channel.id) });
+      return true;
+    }
+
     const leaveMatch = url.pathname.match(/^\/api\/channels\/([^/]+)\/leave$/);
     if (leaveMatch && req.method === "POST") {
       const channel = requireInviteChannel(leaveMatch[1]);
@@ -293,7 +379,15 @@ export function createInviteApi({ db, hub, publicUrl }) {
         throw apiError(400, "owner_cannot_leave", "the channel owner cannot leave this channel");
       }
       assertChannelMember(db, channel.id, humanId);
-      withTransaction(db, () => removeChannelMember(db, channel.id, humanId));
+      const cascaded = withTransaction(db, () => {
+        const agents = cascadeAgentsOf(channel, humanId, {
+          actor: req.ctx?.accountId || humanId,
+          reason: "self_left",
+        });
+        removeChannelMember(db, channel.id, humanId);
+        return agents;
+      });
+      emitAgentRosterChanges(channel, cascaded);
       hub?.events.emit("channel.membership", {
         channelId: channel.id,
         parentChannelId: channel.parent_channel_id || null,
@@ -304,7 +398,57 @@ export function createInviteApi({ db, hub, publicUrl }) {
         channelId: channel.id,
         parentChannelId: channel.parent_channel_id || null,
       });
+      notifyCascadeReceipt(channel, humanId, cascaded);
       json(res, 200, { ok: true, channelId: channel.id, left: true });
+      return true;
+    }
+
+    const memberMuteMatch = url.pathname.match(/^\/api\/channels\/([^/]+)\/members\/([^/]+)\/mute$/);
+    if (memberMuteMatch && req.method === "POST") {
+      const accountId = decodeURIComponent(memberMuteMatch[2]);
+      const account = db.prepare("SELECT * FROM account WHERE id = ?").get(accountId);
+      if (!account) throw apiError(404, "member_not_found", "member is not in this channel");
+      const channel = requireInviteChannel(memberMuteMatch[1]);
+      // 禁言是群主专属治理动作：admin 也不代管（与移除成员的 manager 口径不同）。
+      if (channel.owner_id !== humanId) {
+        throw apiError(403, "channel_owner_required", "only the channel owner can mute members");
+      }
+      if (account.member_id === channel.owner_id) {
+        throw apiError(400, "owner_cannot_be_muted", "the channel owner cannot be muted");
+      }
+      const active = db.prepare(
+        `SELECT 1 AS ok FROM channel_member cm JOIN member m ON m.id = cm.member_id
+         WHERE cm.channel_id=? AND cm.member_id=? AND cm.left_at IS NULL
+           AND m.deleted_at IS NULL AND m.kind='human'`,
+      ).get(channel.id, account.member_id);
+      if (!active) throw apiError(404, "member_not_found", "member is not in this channel");
+      const body = parseJson(rawBody);
+      if (typeof body?.muted !== "boolean") {
+        throw apiError(400, "invalid_muted", "muted must be a boolean");
+      }
+      const reason = String(body?.reason || "").trim().slice(0, 500)
+        || (body.muted ? "muted by owner" : "unmuted by owner");
+      withTransaction(db, () => {
+        db.prepare("UPDATE channel_member SET muted_at=? WHERE channel_id=? AND member_id=?")
+          .run(body.muted ? now() : null, channel.id, account.member_id);
+        writeAudit(db, {
+          actor: req.ctx?.accountId || humanId,
+          action: body.muted ? "channel_member_muted" : "channel_member_unmuted",
+          targetRef: channel.id,
+          reason,
+        });
+      });
+      hub?.events.emit("channel.members.changed", {
+        channelId: channel.id,
+        parentChannelId: channel.parent_channel_id || null,
+      });
+      json(res, 200, {
+        ok: true,
+        channelId: channel.id,
+        accountId: account.id,
+        muted: body.muted,
+        humans: humanChannelMembers(db, getChannelById(db, channel.id)),
+      });
       return true;
     }
 
@@ -330,7 +474,11 @@ export function createInviteApi({ db, hub, publicUrl }) {
       const body = parseJson(rawBody);
       const reason = String(body?.reason || "").trim().slice(0, 500);
       if (!reason) throw apiError(400, "reason_required", "a reason is required when removing a member");
-      withTransaction(db, () => {
+      const cascaded = withTransaction(db, () => {
+        const agents = cascadeAgentsOf(channel, account.member_id, {
+          actor: req.ctx?.accountId || humanId,
+          reason: "cascade_from_human",
+        });
         removeChannelMember(db, channel.id, account.member_id);
         writeAudit(db, {
           actor: req.ctx?.accountId || humanId,
@@ -338,6 +486,7 @@ export function createInviteApi({ db, hub, publicUrl }) {
           targetRef: channel.id,
           reason,
         });
+        return agents;
       });
       hub?.events.emit("channel.membership", {
         channelId: channel.id,
@@ -346,10 +495,12 @@ export function createInviteApi({ db, hub, publicUrl }) {
         accountId: account.id,
         member: false,
       });
+      emitAgentRosterChanges(channel, cascaded);
       hub?.events.emit("channel.members.changed", {
         channelId: channel.id,
         parentChannelId: channel.parent_channel_id || null,
       });
+      notifyCascadeReceipt(channel, account.member_id, cascaded);
       const current = getChannelById(db, channel.id);
       json(res, 200, {
         ok: true,
