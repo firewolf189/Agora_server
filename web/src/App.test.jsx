@@ -49,6 +49,7 @@ const thread = {
 }
 const coder = {
   id: 'coder', name: 'coder', displayName: 'Coder', kind: 'agent', runtime: 'codex', model: 'gpt-test',
+  creatorId: 'human',
   computerId: 'local', computerName: 'local-computer', status: 'active', started: true,
   description: '负责代码实现、验证和技术说明。',
   pending: 0, sends: 0, lastSeenSeq: 0, sessionId: 'session-coder', activity: null,

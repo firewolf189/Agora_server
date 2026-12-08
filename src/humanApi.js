@@ -237,6 +237,7 @@ function scopedBoardPayload(db, payload, humanId) {
 function agentView(member, runtime = {}, computer = null, credential = null) {
   return {
     ...publicMember(member),
+    creatorId: member.creator_id || null,
     computerId: member.computer_id || null,
     computerName: computer?.display_name || computer?.name || null,
     workspacePath: member.workspace_path || null,

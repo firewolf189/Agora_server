@@ -246,7 +246,7 @@ export default function ContextPanel({
               boardAgent={boardAgents.find((item) => item.id === agent.id)} nowMs={boardNowMs}
               isDefault={managedChannel?.defaultAgentId === agent.id}
               onOpenDm={onOpenDm} onMention={onMention} busy={Boolean(membershipBusy)}
-              onRemove={managedChannel?.system ? undefined : () => updateMembership(agent.id, false)} />)}
+              onRemove={managedChannel?.system || agent.creatorId !== currentUser?.id ? undefined : () => updateMembership(agent.id, false)} />)}
             {!channelAgents.length && <div className="empty-state">{t('No agents in this channel. Add one above to enable agent work.')}</div>}
           </div>
         </div>

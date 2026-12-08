@@ -81,6 +81,7 @@ test("non-owner members can add their own agent but never someone else's", async
   });
   assert.equal(added.status, 200);
   assert.equal(added.body.agents.some((agent) => agent.id === agentMember.id), true);
+  assert.equal(added.body.agents.find((agent) => agent.id === agentMember.id)?.creatorId, member.humanId);
   assert.equal(activeIn(app.db, channel.id, agentMember.id), true);
   assert.equal(activeIn(app.db, thread.id, agentMember.id), true, "agent also joins existing threads");
 

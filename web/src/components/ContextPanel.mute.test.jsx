@@ -19,13 +19,13 @@ function stubFetch(humansAfter) {
   return calls
 }
 
-function renderPanel({ currentUser, humans, calls }) {
+function renderPanel({ currentUser, humans, calls, channelAgents = [] }) {
   function Harness() {
     const [list, setList] = useState(humans)
     return (
       <I18nProvider>
         <ContextPanel panel={{ type: 'agents', channelId: channel.id }} channels={[channel]}
-          agents={[]} channelAgents={[]} channelHumans={list} currentUser={currentUser} computers={[]}
+          agents={[]} channelAgents={channelAgents} channelHumans={list} currentUser={currentUser} computers={[]}
           drafts={{}} onDraftChange={() => {}} mentionsByChannel={{}} onMentionsChange={() => {}}
           onClose={() => {}} onOpenDm={() => {}} onMention={() => {}} onMessage={() => {}}
           onAgentEvent={() => {}} onSent={() => {}} onChannelAgentsChange={() => {}}
@@ -90,5 +90,29 @@ describe('owner-only human mute control', () => {
     const row = screen.getByText('Muyao').closest('li')
     expect(within(row).getByText('Muted')).toBeInTheDocument()
     expect(within(row).getByRole('button', { name: 'Unmute' })).toBeInTheDocument()
+  })
+})
+
+describe('agent remove entry is creator-only', () => {
+  const ownAgent = {
+    id: 'a-mine', name: 'mine', displayName: 'Mine', kind: 'agent', runtime: 'codex',
+    status: 'inactive', started: false, creatorId: owner.id,
+  }
+  const foreignAgent = {
+    id: 'a-b1', name: 'b1', displayName: 'b1', kind: 'agent', runtime: 'codex',
+    status: 'inactive', started: false, creatorId: 'h-other',
+  }
+
+  it('owner sees remove on own agent but not on an agent created by someone else', () => {
+    renderPanel({ currentUser: owner, humans: [owner], channelAgents: [ownAgent, foreignAgent] })
+    expect(screen.getByRole('button', { name: 'Remove @Mine from channel' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remove @b1 from channel' })).not.toBeInTheDocument()
+  })
+
+  it('a member sees remove on the agent they created and not on the owner\'s agent', () => {
+    const mineInOthers = { ...foreignAgent, creatorId: 'h-2' }
+    renderPanel({ currentUser: { id: 'h-2', name: 'muyao', displayName: 'Muyao', role: 'member' }, humans: [owner], channelAgents: [mineInOthers, ownAgent] })
+    expect(screen.getByRole('button', { name: 'Remove @b1 from channel' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remove @Mine from channel' })).not.toBeInTheDocument()
   })
 })
