@@ -84,6 +84,12 @@ test("non-owner members can add their own agent but never someone else's", async
   assert.equal(activeIn(app.db, channel.id, agentMember.id), true);
   assert.equal(activeIn(app.db, thread.id, agentMember.id), true, "agent also joins existing threads");
 
+  // 重复添加幂等：仍返回 200，但不追加审计
+  const readded = await call(base, `/api/channels/${channel.id}/members`, {
+    method: "POST", token: memberToken, body: { agentId: agentMember.id },
+  });
+  assert.equal(readded.status, 200);
+
   const audits = agentAuditRows(app.db);
   assert.equal(audits.length, 1);
   assert.equal(audits[0].action, "channel_agent_added");
@@ -113,6 +119,7 @@ test("non-owner members can add their own agent but never someone else's", async
   assert.equal(activeIn(app.db, channel.id, agentMember.id), false);
   assert.equal(activeIn(app.db, thread.id, agentMember.id), false);
   const removedAudits = agentAuditRows(app.db).filter((row) => row.action === "channel_agent_removed");
+  assert.equal(removedAudits.length, 1, "repeat removal must not append another audit");
   assert.equal(removedAudits.every((row) => row.reason === "member_removed" && row.actor === member.accountId), true);
 });
 

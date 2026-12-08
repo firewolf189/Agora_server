@@ -406,12 +406,17 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
   }
 
   function setChannelAgentMembership(channel, agentId, included) {
-    withTransaction(db, () => {
+    return withTransaction(db, () => {
+      const active = Boolean(db.prepare(
+        "SELECT 1 AS ok FROM channel_member WHERE channel_id=? AND member_id=? AND left_at IS NULL",
+      ).get(channel.id, agentId));
+      if (active === included) return false;
       const channels = [channel, ...listThreads(db, channel.id)];
       for (const item of channels) {
         if (included) addChannelMember(db, item.id, agentId);
         else removeChannelMember(db, item.id, agentId);
       }
+      return true;
     });
   }
 
@@ -873,8 +878,8 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
         const body = parseJson(rawBody);
         const agent = ownAgent(db, body?.agentId, humanId);
         if (!agent) badRequest("agent_not_found", "agent does not exist");
-        setChannelAgentMembership(channel, agent.id, true);
-        writeAudit(db, {
+        const changed = setChannelAgentMembership(channel, agent.id, true);
+        if (changed) writeAudit(db, {
           actor: req.ctx?.accountId || humanId,
           action: "channel_agent_added",
           targetRef: `${channel.id}:${agent.id}`,
@@ -906,8 +911,8 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
       }
       const agent = ownAgent(db, decodeURIComponent(memberMatch[2]), humanId);
       if (!agent) badRequest("agent_not_found", "agent does not exist");
-      setChannelAgentMembership(channel, agent.id, false);
-      writeAudit(db, {
+      const changed = setChannelAgentMembership(channel, agent.id, false);
+      if (changed) writeAudit(db, {
         actor: req.ctx?.accountId || humanId,
         action: "channel_agent_removed",
         targetRef: `${channel.id}:${agent.id}`,
