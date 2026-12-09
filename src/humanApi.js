@@ -22,6 +22,7 @@ import {
   getChannelById,
   getChannelByName,
   listChannelMembers,
+  listChannelMembersByChannel,
   listChannels,
   listThreads,
   normalizeChannelName,
@@ -205,14 +206,53 @@ function visibleComputer(db, computerId, humanId) {
   return computer && (!computer.owner_id || computer.owner_id === humanId) ? computer : null;
 }
 
-// 全局活动看板按租户裁剪：只保留本人 Agent 与本人频道的待人工决策。
-function scopedBoardPayload(db, payload, humanId) {
-  if (!payload) return payload;
-  const own = new Set(listMembers(db, "agent", humanId).map((member) => member.id));
-  const agents = (payload.agents || []).filter((agent) => own.has(agent.id));
-  const attention = (payload.attention || []).filter((item) => own.has(item.agentId));
+// 同群共享的他人 Agent 行：活动证据（在干什么/静默多久/积压计数）对同群
+// 成员可见，但收件箱与待决策明细只保留查看者本人频道的条目——其他租户
+// 频道的消息预览/频道名不能随看板泄露。聚合计数保持真实值不改写。
+function sharedAgentRow(agent, ownChannels) {
+  const backlog = agent.backlog || {};
+  const waitingHuman = agent.waitingHuman || {};
+  return {
+    ...agent,
+    backlog: {
+      ...backlog,
+      byChannel: (backlog.byChannel || []).filter((bucket) => ownChannels.has(bucket.channelId)),
+      items: (backlog.items || []).filter((item) => ownChannels.has(item.channelId)),
+    },
+    waitingHuman: {
+      ...waitingHuman,
+      items: (waitingHuman.items || []).filter((item) => ownChannels.has(item.channelId)),
+    },
+  };
+}
+
+// 看板可见集：本人 Agent + 本人所在频道（含线程）的成员 Agent（同群共享，
+// 调用他人 Agent 时也能看到它的活动面板）。SQLite 进程内同步读，直接装配。
+function boardScope(db, humanId) {
   const ownChannels = new Set(listChannels(db, { memberId: humanId, includeThreads: true })
     .map((channel) => channel.id));
+  const channelAgents = new Set();
+  for (const members of listChannelMembersByChannel(db, [...ownChannels]).values()) {
+    for (const member of members) {
+      if (member.kind === "agent") channelAgents.add(member.id);
+    }
+  }
+  return {
+    own: new Set(listMembers(db, "agent", humanId).map((member) => member.id)),
+    ownChannels,
+    channelAgents,
+  };
+}
+
+// 全局活动看板按租户裁剪：保留本人 ∪ 同群成员 Agent，以及本人频道的待人工决策。
+function scopedBoardPayload(db, payload, humanId) {
+  if (!payload) return payload;
+  const { own, ownChannels, channelAgents } = boardScope(db, humanId);
+  const visible = (agentId) => own.has(agentId) || channelAgents.has(agentId);
+  const agents = (payload.agents || [])
+    .filter((agent) => visible(agent.id))
+    .map((agent) => (own.has(agent.id) ? agent : sharedAgentRow(agent, ownChannels)));
+  const attention = (payload.attention || []).filter((item) => visible(item.agentId));
   const gates = (payload.waitingHuman?.gates || []).filter((gate) => ownChannels.has(gate.channelId));
   const held = (payload.waitingHuman?.held || []).filter((item) => ownChannels.has(item.channelId));
   return {
@@ -564,8 +604,9 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
       writeSse(res, "agent.board", scopedBoardPayload(db, payload, humanId));
     };
     const onAttention = (payload) => {
-      const own = new Set(listMembers(db, "agent", humanId).map((member) => member.id));
-      const attention = (payload?.attention || []).filter((item) => own.has(item.agentId));
+      const { own, channelAgents } = boardScope(db, humanId);
+      const attention = (payload?.attention || [])
+        .filter((item) => own.has(item.agentId) || channelAgents.has(item.agentId));
       writeSse(res, "agent.attention", {
         ...payload,
         attention,
@@ -659,7 +700,9 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
     if (boardAgentMatch && req.method === "GET") {
       if (!board) requestError(503, "activity_board_unavailable", "activity board is unavailable");
       const agentId = decodeURIComponent(boardAgentMatch[1]);
-      if (!ownAgent(db, agentId, humanId)) {
+      const scope = boardScope(db, humanId);
+      // 本人 Agent 或同群成员 Agent 可看详情；后者按共享口径过滤明细。
+      if (!ownAgent(db, agentId, humanId) && !scope.channelAgents.has(agentId)) {
         json(res, 404, { code: "agent_not_found" });
         return true;
       }
@@ -668,7 +711,8 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
         json(res, 404, { code: "agent_not_found" });
         return true;
       }
-      json(res, 200, { generatedAt: now(), thresholds: board.thresholds, agent });
+      const view = scope.own.has(agentId) ? agent : sharedAgentRow(agent, scope.ownChannels);
+      json(res, 200, { generatedAt: now(), thresholds: board.thresholds, agent: view });
       return true;
     }
 
@@ -841,6 +885,7 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
       const nextDefaultAgentId = defaultAgentId && agentIds && !agentIds.includes(defaultAgentId)
         ? null
         : defaultAgentId;
+      let membershipChanged = false;
       withTransaction(db, () => {
         db.prepare("UPDATE channel SET name=?,description=? WHERE id=?").run(name, description, channel.id);
         if (agentIds) {
@@ -848,14 +893,21 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
           const current = new Set(listChannelMembers(db, channel.id)
             .filter((member) => member.kind === "agent").map((member) => member.id));
           for (const agentId of selected) {
-            if (!current.has(agentId)) setChannelAgentMembership(channel, agentId, true);
+            if (!current.has(agentId)) membershipChanged = setChannelAgentMembership(channel, agentId, true) || membershipChanged;
           }
           for (const agentId of current) {
-            if (!selected.has(agentId)) setChannelAgentMembership(channel, agentId, false);
+            if (!selected.has(agentId)) membershipChanged = setChannelAgentMembership(channel, agentId, false) || membershipChanged;
           }
         }
         setChannelDefaultAgent(db, channel.id, nextDefaultAgentId);
       });
+      // 批量勾选有真实增删才广播，纯改名/改默认 Agent 不触发成员重取。
+      if (membershipChanged) {
+        hub?.events.emit("channel.members.changed", {
+          channelId: channel.id,
+          parentChannelId: channel.parent_channel_id || null,
+        });
+      }
       const current = getChannelById(db, channel.id);
       json(res, 200, { channel: channelView(db, current, humanId), agents: channelAgentViews(channel.id) });
       return true;
@@ -880,12 +932,18 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
         const agent = ownAgent(db, body?.agentId, humanId);
         if (!agent) badRequest("agent_not_found", "agent does not exist");
         const changed = setChannelAgentMembership(channel, agent.id, true);
-        if (changed) writeAudit(db, {
-          actor: req.ctx?.accountId || humanId,
-          action: "channel_agent_added",
-          targetRef: `${channel.id}:${agent.id}`,
-          reason: "member_added",
-        });
+        if (changed) {
+          writeAudit(db, {
+            actor: req.ctx?.accountId || humanId,
+            action: "channel_agent_added",
+            targetRef: `${channel.id}:${agent.id}`,
+            reason: "member_added",
+          });
+          hub?.events.emit("channel.members.changed", {
+            channelId: channel.id,
+            parentChannelId: channel.parent_channel_id || null,
+          });
+        }
       }
       json(res, 200, {
         agents: channelAgentViews(channel.id),
@@ -910,15 +968,34 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
       if (!["public", "private"].includes(channel.kind)) {
         badRequest("invalid_channel_kind", "only channel memberships can be managed here");
       }
-      const agent = ownAgent(db, decodeURIComponent(memberMatch[2]), humanId);
+      const agentId = decodeURIComponent(memberMatch[2]);
+      let agent = ownAgent(db, agentId, humanId);
+      let removalReason = "member_removed";
+      // 群主治理：可移出被邀请成员带入的 Agent。只影响本频道（含线程）成员
+      // 资格，Agent 本身仍归创建者；要求当前确在本频道，防止任意探测他人 Agent。
+      if (!agent && channel.owner_id && channel.owner_id === humanId) {
+        const member = getMemberById(db, agentId);
+        const inChannel = member?.kind === "agent"
+          && listChannelMembers(db, channel.id).some((item) => item.id === agentId);
+        if (inChannel) {
+          agent = member;
+          removalReason = "owner_removed";
+        }
+      }
       if (!agent) badRequest("agent_not_found", "agent does not exist");
       const changed = setChannelAgentMembership(channel, agent.id, false);
-      if (changed) writeAudit(db, {
-        actor: req.ctx?.accountId || humanId,
-        action: "channel_agent_removed",
-        targetRef: `${channel.id}:${agent.id}`,
-        reason: "member_removed",
-      });
+      if (changed) {
+        writeAudit(db, {
+          actor: req.ctx?.accountId || humanId,
+          action: "channel_agent_removed",
+          targetRef: `${channel.id}:${agent.id}`,
+          reason: removalReason,
+        });
+        hub?.events.emit("channel.members.changed", {
+          channelId: channel.id,
+          parentChannelId: channel.parent_channel_id || null,
+        });
+      }
       json(res, 200, { agents: channelAgentViews(channel.id) });
       return true;
     }

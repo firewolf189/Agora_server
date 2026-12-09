@@ -35,7 +35,11 @@ export function mergeMessages(current, incoming) {
   return [...byId.values()].sort((left, right) => left.seq - right.seq)
 }
 
-export function useConversation(channelId, { onMessage, onAgentEvent, onFilesChanged, onTaskChanged, onMembership, onMembersChanged } = {}) {
+// 久挂同一频道时 SSE 持续 append，消息数组与 DOM 只增不减。超过窗口上限就裁掉
+// 最旧的，历史靠 loadOlder 拉回；仅在用户跟随底部时裁，上滑读历史时不裁防跳变。
+export const MAX_WINDOW_MESSAGES = 500
+
+export function useConversation(channelId, { onMessage, onAgentEvent, onFilesChanged, onTaskChanged, onMembership, onMembersChanged, stickToBottom = null } = {}) {
   const { t } = useI18n()
   const [loadedChannelId, setLoadedChannelId] = useState(null)
   const [messages, setMessages] = useState([])
@@ -137,6 +141,17 @@ export function useConversation(channelId, { onMessage, onAgentEvent, onFilesCha
   const current = loadedChannelId === channelId
   const visibleMessages = current ? messages : []
   const visibleError = errorState.channelId === channelId ? errorState.message : ''
+
+  // 窗口截断：只在跟随底部时裁最旧消息（此时视口在底部，裁剪无跳变），
+  // 并置 hasOlder 让「加载更早消息」按钮出现，裁掉的历史可随时拉回。
+  useEffect(() => {
+    if (messages.length <= MAX_WINDOW_MESSAGES) return
+    if (stickToBottom?.current === false) return
+    setMessages((currentMessages) => (currentMessages.length > MAX_WINDOW_MESSAGES
+      ? currentMessages.slice(-MAX_WINDOW_MESSAGES)
+      : currentMessages))
+    setHasOlder(true)
+  }, [messages.length, stickToBottom])
 
   const upsertMessages = useCallback((incoming) => {
     setMessages((currentMessages) => mergeMessages(currentMessages, incoming))

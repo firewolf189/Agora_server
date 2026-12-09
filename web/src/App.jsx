@@ -11,6 +11,7 @@ import ChatView from './components/ChatView.jsx'
 import DeviceApprovalsDialog from './components/DeviceApprovalsDialog.jsx'
 import JoinChannelView from './components/JoinChannelView.jsx'
 import { readJoinToken } from './joinToken.js'
+import { applyTheme, loadTheme } from './theme.js'
 import { MachinesView } from './components/MachinesView.jsx'
 import OnboardingView from './components/OnboardingView.jsx'
 import OnboardingTour from './components/OnboardingTour.jsx'
@@ -78,7 +79,9 @@ function AuthGate() {
 }
 
 function Workspace({ currentUser, freshSignup, onLogout }) {
-  const { language, setLanguage, t } = useI18n()
+  const { language, t } = useI18n()
+  // 主题偏好本地持久化；applyTheme 同步 <html data-theme> 与存储。
+  const [theme, setTheme] = useState(loadTheme)
   // 注册成功直接进入新手引导；老用户登录仍落在聊天页。
   const [activeView, setActiveView] = useState(freshSignup ? 'onboarding' : 'chat')
   // 用户菜单「新手引导」入口：递增信号让虚框引导清记忆从头开始。
@@ -312,10 +315,12 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
             <button type="button" className={activeView === 'settings' ? 'selected' : ''} onClick={() => setActiveView('settings')}>{t('Settings')}</button>
           )}
         </nav>
-        <select className="language-switch" aria-label={t('Language')} value={language}
-          onChange={(event) => setLanguage(event.target.value)}>
-          <option value="zh-CN">简体中文</option>
-          <option value="en">English</option>
+        {/* 主题切换占原语言位；语言切换收进账号菜单（设备授权下方）。 */}
+        <select className="theme-switch" aria-label={t('Theme')} value={theme}
+          onChange={(event) => setTheme(applyTheme(event.target.value))}>
+          <option value="warm">{t('Warm Orange')}</option>
+          <option value="dark">{t('Midnight Black')}</option>
+          <option value="blue">{t('Tech Blue')}</option>
         </select>
         <UserMenu user={currentUser} onLogout={onLogout} onOpenSettings={() => setActiveView('settings')}
           onOpenOnboarding={() => setTourSignal((value) => value + 1)} />
@@ -367,7 +372,7 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
       </div>
       {activityAgentId && (
         <AgentActivityDrawer key={activityAgentId} agentId={activityAgentId} summary={activitySummary} nowMs={activity.nowMs}
-          thresholds={activity.thresholds}
+          thresholds={activity.thresholds} currentUser={currentUser}
           onClose={closeActivity}
           onOpenChannel={openActivityChannel}
           onOpenDm={openActivityDm}

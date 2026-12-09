@@ -43,6 +43,63 @@
   color-scheme: light;
 }
 
+/* 暗夜黑：深灰蓝底 + 提亮的陶土橙强调，语义色换深色底可读的亮色变体。
+   color-scheme: dark 让原生控件（滚动条/下拉选项）跟随暗色。 */
+:root[data-theme='dark'] {
+  --surface: #14161b;
+  --surface-raised: #1d2027;
+  --surface-muted: #242832;
+  --sidebar: #191c22;
+  --text: #c9cdd6;
+  --text-strong: #f0f2f6;
+  --text-muted: #a2a8b3;
+  --text-faint: #7b818d;
+  --border: #2e333e;
+  --border-strong: #3c4250;
+  --accent: #e07b52;
+  --accent-strong: #eb9068;
+  --accent-soft: #34261f;
+  --accent-border: #5a3c2d;
+  --success: #93c174;
+  --success-soft: #222b1c;
+  --success-border: #3e4c30;
+  --warning: #d9a441;
+  --warning-soft: #2f2716;
+  --held: #cf8ab0;
+  --held-soft: #2f2029;
+  --danger: #e07070;
+  --danger-soft: #33201d;
+  --danger-border: #55322c;
+  --avatar-bg: #262b35;
+  --avatar-border: #343a47;
+  --avatar-text: #a8aeb9;
+  --shadow: rgb(0 0 0 / 45%);
+
+  color-scheme: dark;
+}
+
+/* 科技蓝：与 logo 同色系（#2563eb），冷白纸感底，语义色沿用暖色版保持可辨识。 */
+:root[data-theme='blue'] {
+  --surface: #f6f8fc;
+  --surface-raised: #fdfeff;
+  --surface-muted: #edf1f7;
+  --sidebar: #f0f3f9;
+  --text: #3d4451;
+  --text-strong: #1a2233;
+  --text-muted: #565f6f;
+  --text-faint: #858e9e;
+  --border: #dde3ee;
+  --border-strong: #ccd5e4;
+  --accent: #2563eb;
+  --accent-strong: #1d4ed8;
+  --accent-soft: #e8effc;
+  --accent-border: #c3d4f5;
+  --avatar-bg: #e5eaf3;
+  --avatar-border: #d6deec;
+  --avatar-text: #5d6779;
+  --shadow: rgb(26 34 51 / 10%);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -65,11 +122,12 @@ textarea {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* 选中高亮用半透明主题陶土色：自己发的人类消息气泡底色恰为 --accent-soft，
-   若高亮也用同色会完全隐形（看似“选不中”）；半透明叠加在任何底色上都可见。 */
+/* 选中高亮用半透明主题强调色：自己发的人类消息气泡底色恰为 --accent-soft，
+   若高亮也用同色会完全隐形（看似“选不中”）；半透明叠加在任何底色上都可见。
+   color-mix 跟随当前主题强调色（暖橙/暗橙/科技蓝）。 */
 ::selection {
   color: var(--text-strong);
-  background: rgb(193 95 60 / 28%);
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 ::-webkit-scrollbar {

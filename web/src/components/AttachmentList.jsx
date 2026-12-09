@@ -1,5 +1,6 @@
-import { useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { withToken } from '../authToken.js'
+import { acquireInlineBlob } from '../inlineImageCache.js'
 import { useI18n } from '../i18n.jsx'
 import MarkdownContent from './MarkdownContent.jsx'
 
@@ -10,6 +11,13 @@ const MAX_HTML_PREVIEW_BYTES = 5 * 1024 * 1024
 const MAX_IMAGE_PREVIEW_BYTES = 20 * 1024 * 1024
 const IMAGE_MIME_TYPES = new Set(['image/gif', 'image/jpeg', 'image/png', 'image/webp'])
 const TEXT_MIME_TYPES = new Set(['text/markdown', 'text/plain'])
+// 聊天内联缩略图只对 ≤5MB 的图片开放；更大的照片保留卡片，点开弹窗才拉原图。
+const MAX_INLINE_IMAGE_BYTES = 5 * 1024 * 1024
+
+function isInlineImage(attachment) {
+  return IMAGE_MIME_TYPES.has(attachment.mimeType)
+    && Number(attachment.sizeBytes) <= MAX_INLINE_IMAGE_BYTES
+}
 
 function attachmentUrl(attachment, inline = false) {
   // <img>/<iframe>/<a download> cannot send Authorization headers; the session
@@ -125,38 +133,94 @@ function AttachmentPreview({ attachment, onClose }) {
   )
 }
 
+// 聊天内联缩略图：固定高度框保证加载前后布局不跳变；IntersectionObserver 把
+// 下载/解码推迟到视口附近，历史里几百张图也只加载眼前几张。失败回退卡片。
+function InlineImage({ attachment, onOpen, onError }) {
+  const { t } = useI18n()
+  const frameRef = useRef(null)
+  const [state, setState] = useState({ status: 'loading', url: '' })
+  const attachmentId = attachment.id
+
+  useEffect(() => {
+    let cancelled = false
+    const load = () => {
+      acquireInlineBlob(attachmentId, attachmentUrl({ id: attachmentId }, true))
+        .then((url) => { if (!cancelled) setState({ status: 'ready', url }) })
+        .catch(() => { if (!cancelled) onError(attachmentId) })
+    }
+    const element = frameRef.current
+    if (!element || typeof IntersectionObserver === 'undefined') {
+      load()
+      return () => { cancelled = true }
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect()
+        load()
+      }
+    }, { rootMargin: '200px' })
+    observer.observe(element)
+    return () => { cancelled = true; observer.disconnect() }
+    // 依赖只认 id：SSE 合并会给同一消息换新对象，按对象依赖会反复重载闪烁。
+  }, [attachmentId, onError])
+
+  return (
+    <div className="attachment-inline-image" ref={frameRef}>
+      {state.status === 'ready' ? (
+        <button type="button" className="attachment-inline-button" onClick={onOpen}
+          aria-label={t('Preview {name}', { name: attachment.filename })}>
+          <img src={state.url} alt={attachment.filename} decoding="async" />
+        </button>
+      ) : (
+        <span className="attachment-inline-placeholder" role="status">{t('Loading preview…')}</span>
+      )}
+    </div>
+  )
+}
+
 // renderMeta/renderActions are optional so message bubbles keep their original
 // markup while the channel file panel can add provenance and a jump action.
-export default function AttachmentList({ attachments = [], renderMeta = null, renderActions = null, label = null }) {
+// inlineImages 只在聊天气泡开启；文件面板保持卡片列表，不预载任何图片字节。
+export default function AttachmentList({ attachments = [], renderMeta = null, renderActions = null, label = null, inlineImages = false }) {
   const { t } = useI18n()
   const [selected, setSelected] = useState(null)
+  const [inlineFailed, setInlineFailed] = useState(() => new Set())
+  // 稳定回调：InlineImage 的 effect 依赖它，逐渲染新建会触发反复重载。
+  const markInlineFailed = useCallback((id) => {
+    setInlineFailed((current) => new Set(current).add(id))
+  }, [])
   if (!attachments.length) return null
 
   return (
     <>
       <div className="attachment-list" aria-label={label || t('Attachments')}>
         {attachments.map((attachment) => (
-          <div className="attachment-card" key={attachment.id}>
-            <span className="attachment-icon" aria-hidden="true">↓</span>
-            <div className="attachment-file-info">
-              <strong title={attachment.filename}>{attachment.filename}</strong>
-              <span>{fileSize(attachment.sizeBytes)} · {attachment.mimeType}</span>
-              {renderMeta?.(attachment)}
+          inlineImages && isInlineImage(attachment) && !inlineFailed.has(attachment.id) ? (
+            <InlineImage key={attachment.id} attachment={attachment}
+              onOpen={() => setSelected(attachment)} onError={markInlineFailed} />
+          ) : (
+            <div className="attachment-card" key={attachment.id}>
+              <span className="attachment-icon" aria-hidden="true">↓</span>
+              <div className="attachment-file-info">
+                <strong title={attachment.filename}>{attachment.filename}</strong>
+                <span>{fileSize(attachment.sizeBytes)} · {attachment.mimeType}</span>
+                {renderMeta?.(attachment)}
+              </div>
+              <div className="attachment-actions">
+                {canPreview(attachment) && (
+                  <button type="button" onClick={() => setSelected(attachment)}
+                    aria-label={t('Preview {name}', { name: attachment.filename })}>
+                    {t('Preview')}
+                  </button>
+                )}
+                <a href={attachmentUrl(attachment)} download={attachment.filename}
+                  aria-label={t('Download {name}', { name: attachment.filename })}>
+                  {t('Download')}
+                </a>
+                {renderActions?.(attachment)}
+              </div>
             </div>
-            <div className="attachment-actions">
-              {canPreview(attachment) && (
-                <button type="button" onClick={() => setSelected(attachment)}
-                  aria-label={t('Preview {name}', { name: attachment.filename })}>
-                  {t('Preview')}
-                </button>
-              )}
-              <a href={attachmentUrl(attachment)} download={attachment.filename}
-                aria-label={t('Download {name}', { name: attachment.filename })}>
-                {t('Download')}
-              </a>
-              {renderActions?.(attachment)}
-            </div>
-          </div>
+          )
         ))}
       </div>
       {selected && <AttachmentPreview key={selected.id} attachment={selected} onClose={() => setSelected(null)} />}

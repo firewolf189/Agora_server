@@ -16,11 +16,15 @@ export function getChannelById(db, id) {
   return db.prepare(`${CHANNEL_SELECT} WHERE c.id = ?`).get(id);
 }
 
-export function getChannelByName(db, name, ownerId) {
+function canonicalChannelName(name) {
   const normalized = String(name || "").replace(/^#+/, "");
-  const canonical = ["all", "general"].includes(normalized.toLowerCase())
+  return ["all", "general"].includes(normalized.toLowerCase())
     ? ALL_CHANNEL_NAME
     : normalized;
+}
+
+export function getChannelByName(db, name, ownerId) {
+  const canonical = canonicalChannelName(name);
   // ownerId 传入时按 owner 域解析（每个用户有自己的 #ALL）；
   // 未传入保持全局解析（兼容存量调用方）。
   if (ownerId !== undefined) {
@@ -148,6 +152,24 @@ export function listChannelMembers(db, channelId) {
      WHERE cm.channel_id = ? AND cm.left_at IS NULL AND m.deleted_at IS NULL
      ORDER BY m.kind,m.name`,
   ).all(channelId);
+}
+
+// 批量装配多个频道的成员：一次 IN 查询代替逐频道 N+1。
+export function listChannelMembersByChannel(db, channelIds) {
+  const byChannel = new Map();
+  if (channelIds.length === 0) return byChannel;
+  const placeholders = channelIds.map(() => "?").join(",");
+  for (const row of db.prepare(
+    `SELECT cm.channel_id, m.*, cm.role AS channel_role, cm.joined_at, cm.muted_at
+     FROM channel_member cm JOIN member m ON m.id = cm.member_id
+     WHERE cm.channel_id IN (${placeholders}) AND cm.left_at IS NULL AND m.deleted_at IS NULL
+     ORDER BY m.kind,m.name`,
+  ).all(...channelIds)) {
+    const { channel_id: channelId, ...member } = row;
+    if (!byChannel.has(channelId)) byChannel.set(channelId, []);
+    byChannel.get(channelId).push(member);
+  }
+  return byChannel;
 }
 
 export function listChannels(db, { memberId = null, includeThreads = false } = {}) {
@@ -285,6 +307,21 @@ export function channelMemberByHandle(db, channelId, handle) {
   return matches[0] || null;
 }
 
+// 名称寻址：先按 owner 域解析；未命中再按 channel_member 成员关系放行。
+// 邀请制群聊的 owner 是邀请人，被邀请人及其 Agent 的 owner 域查不到该频道，
+// 但投递侧按成员关系判定——寻址必须同口径，否则「收得到 @ 却回不出去」。
+// 同名频道跨多个 owner 域且都是成员时取最早创建的，保证解析确定性。
+// 回退从成员侧驱动 JOIN，命中 channel_member(member_id, channel_id) 索引。
+function resolveChannelByName(db, name, ownerId, senderId) {
+  const owned = getChannelByName(db, name, ownerId);
+  if (owned || !senderId || ownerId === undefined) return owned || null;
+  return db.prepare(
+    `${CHANNEL_SELECT} JOIN channel_member cm ON cm.channel_id = c.id AND cm.left_at IS NULL
+     WHERE cm.member_id=? AND c.server_id=? AND c.name=? AND c.kind <> 'thread' AND c.archived_at IS NULL
+     ORDER BY c.created_at LIMIT 1`,
+  ).get(senderId, config.serverId, canonicalChannelName(name)) || null;
+}
+
 export function resolveTarget(db, rawTarget, { senderId = null } = {}) {
   const raw = String(rawTarget || "").trim();
   const ownerId = ownerOfSender(db, senderId);
@@ -300,9 +337,9 @@ export function resolveTarget(db, rawTarget, { senderId = null } = {}) {
   }
   const parsed = parseTarget(raw);
   if (!parsed) return null;
-  if (parsed.kind === "channel") return getChannelByName(db, parsed.name, ownerId) || null;
+  if (parsed.kind === "channel") return resolveChannelByName(db, parsed.name, ownerId, senderId);
   if (parsed.kind === "thread") {
-    const parent = getChannelByName(db, parsed.name, ownerId);
+    const parent = resolveChannelByName(db, parsed.name, ownerId, senderId);
     if (!parent) return null;
     return db.prepare(
       `${CHANNEL_SELECT} WHERE c.server_id=? AND c.kind='thread' AND c.short_id=? AND c.parent_channel_id=?`,

@@ -727,6 +727,8 @@ export function createActivityBoard({
       model: facts.member.model,
       computerId: facts.member.computer_id || null,
       computerName: facts.computerName,
+      // 看板行透出归属：前端据此对同群共享的他人 Agent 只读展示。
+      creatorId: facts.member.creator_id || null,
       status: facts.member.status,
       lifecycleState: facts.lifecycleState,
       lifecycleError: facts.lifecycleError,

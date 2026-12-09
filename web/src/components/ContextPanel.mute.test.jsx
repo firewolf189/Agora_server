@@ -93,7 +93,7 @@ describe('owner-only human mute control', () => {
   })
 })
 
-describe('agent remove entry is creator-only', () => {
+describe('agent remove entry is creator-or-owner', () => {
   const ownAgent = {
     id: 'a-mine', name: 'mine', displayName: 'Mine', kind: 'agent', runtime: 'codex',
     status: 'inactive', started: false, creatorId: owner.id,
@@ -103,10 +103,11 @@ describe('agent remove entry is creator-only', () => {
     status: 'inactive', started: false, creatorId: 'h-other',
   }
 
-  it('owner sees remove on own agent but not on an agent created by someone else', () => {
+  it('owner sees remove on own agent and can also govern agents created by someone else', () => {
     renderPanel({ currentUser: owner, humans: [owner], channelAgents: [ownAgent, foreignAgent] })
     expect(screen.getByRole('button', { name: 'Remove @Mine from channel' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Remove @b1 from channel' })).not.toBeInTheDocument()
+    // 群主治理：同群他人 Agent 也可移出（服务端 owner_removed 同口径）。
+    expect(screen.getByRole('button', { name: 'Remove @b1 from channel' })).toBeInTheDocument()
   })
 
   it('a member sees remove on the agent they created and not on the owner\'s agent', () => {

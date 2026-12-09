@@ -37,6 +37,7 @@ export default function AgentActivityDrawer({
   summary = null,
   nowMs,
   thresholds = null,
+  currentUser = null,
   onClose,
   onOpenChannel,
   onOpenDm,
@@ -195,6 +196,9 @@ export default function AgentActivityDrawer({
   const nudgeTargets = (agent?.backlog?.byChannel || []).filter((bucket) => bucket.mentioned > 0)
   const waiting = agent?.waitingHuman || { count: 0, items: [] }
   const humanDirected = agent?.backlog?.humanDirected ?? 0
+  // 同群共享的他人 Agent 只读：治理动作（ack/mute/nudge/restart/DM）仅创建者可用，
+  // 与服务端 ownAgent 门控同口径，避免显示点了就 404 的按钮。
+  const canManage = Boolean(currentUser && agent?.creatorId && agent.creatorId === currentUser.id)
 
   // The override is a human decision, not an agent action: it releases every
   // parked decision in the conversation so the relay can continue even if the
@@ -232,6 +236,9 @@ export default function AgentActivityDrawer({
           <p className="activity-drawer-meta">
             {[agent?.runtime, agent?.model, agent?.computerName].filter(Boolean).join(' · ')}
           </p>
+          {agent && !canManage && (
+            <p className="activity-timeline-note" role="note">{t('Shared by another member · read-only')}</p>
+          )}
           {agent?.lifecycleError && <div className="form-error" role="alert">{agent.lifecycleError}</div>}
           {detail.key === requestKey && detail.error && <div className="form-error" role="alert">{detail.error}</div>}
           {actionError && <div className="form-error" role="alert">{actionError}</div>}
@@ -308,7 +315,7 @@ export default function AgentActivityDrawer({
           <section className="activity-section" aria-label={t('Attention signals')}>
             <div className="activity-section-head">
               <h3>{t('Attention signals')}</h3>
-              {agent?.mutedUntil
+              {canManage && (agent?.mutedUntil
                 ? (
                   <button type="button" className="activity-quiet-button" disabled={busyKey === 'unmute'}
                     onClick={() => run('unmute', async () => { await onMute?.(agentId, 0); reload() })}>
@@ -320,7 +327,7 @@ export default function AgentActivityDrawer({
                     onClick={() => run('mute', async () => { await onMute?.(agentId, MUTE_MINUTES); reload() })}>
                     {t('Mute this agent for {count} minutes', { count: MUTE_MINUTES })}
                   </button>
-                )}
+                ))}
             </div>
             {!signals.length && (
               <p className="activity-empty">{t('No abnormal signal observed. Being busy is not a fault.')}</p>
@@ -339,12 +346,16 @@ export default function AgentActivityDrawer({
                   ? <span className="activity-signal-state">{suppressionLabel(signal, t)}</span>
                   : (
                     <div className="activity-signal-actions">
-                      <button type="button" disabled={busyKey === `ack:${signal.kind}`}
-                        onClick={() => run(`ack:${signal.kind}`, async () => { await onAck?.(agentId, signal.kind); reload() })}>
-                        {t('Got it')}
-                      </button>
+                      {canManage && (
+                        <button type="button" disabled={busyKey === `ack:${signal.kind}`}
+                          onClick={() => run(`ack:${signal.kind}`, async () => { await onAck?.(agentId, signal.kind); reload() })}>
+                          {t('Got it')}
+                        </button>
+                      )}
                       <span className="activity-signal-hint">
-                        {t('Alerts again only when the evidence gets worse.')}
+                        {canManage
+                          ? t('Alerts again only when the evidence gets worse.')
+                          : t('Only the creator can acknowledge this signal.')}
                       </span>
                     </div>
                   )}
@@ -473,7 +484,7 @@ export default function AgentActivityDrawer({
             </div>
           )}
 
-          {!nudge.open && restart.phase !== 'confirm' && (
+          {canManage && !nudge.open && restart.phase !== 'confirm' && (
             <div className="activity-foot-actions">
               <button type="button" className="primary" onClick={openNudge}>{t('Nudge for a status reply')}</button>
               <button type="button" onClick={() => onOpenDm?.(agentId)}>{t('Direct message')}</button>

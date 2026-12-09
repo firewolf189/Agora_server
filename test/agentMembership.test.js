@@ -42,12 +42,13 @@ async function setup(t) {
   };
 }
 
-async function call(base, path, { method = "GET", body, token } = {}) {
+async function call(base, path, { method = "GET", body, token, agentId } = {}) {
   const response = await fetch(`${base}${path}`, {
     method,
     headers: {
       ...body !== undefined ? { "Content-Type": "application/json" } : {},
       ...token ? { Authorization: `Bearer ${token}` } : {},
+      ...agentId ? { "x-agent-id": agentId } : {},
     },
     ...body !== undefined ? { body: JSON.stringify(body) } : {},
   });
@@ -68,7 +69,7 @@ function activeIn(db, channelId, memberId) {
 }
 
 test("non-owner members can add their own agent but never someone else's", async (t) => {
-  const { app, base, channel, thread, member, ownerToken, memberToken, outsiderToken, agentOwner, agentMember } = await setup(t);
+  const { app, base, channel, thread, owner, member, ownerToken, memberToken, outsiderToken, agentOwner, agentMember } = await setup(t);
 
   const foreign = await call(base, `/api/channels/${channel.id}/members`, {
     method: "POST", token: memberToken, body: { agentId: agentOwner.id },
@@ -98,12 +99,11 @@ test("non-owner members can add their own agent but never someone else's", async
   assert.equal(audits[0].reason, "member_added");
   assert.equal(audits[0].targetRef, `${channel.id}:${agentMember.id}`);
 
-  // owner 同样不能移除别人带来的 Agent
-  const ownerRemovesForeign = await call(base, `/api/channels/${channel.id}/members/${agentMember.id}`, {
-    method: "DELETE", token: ownerToken,
+  // 非成员 outsider 既不能加也不能移
+  const outsiderRemoves = await call(base, `/api/channels/${channel.id}/members/${agentMember.id}`, {
+    method: "DELETE", token: outsiderToken,
   });
-  assert.equal(ownerRemovesForeign.status, 400);
-  assert.equal(ownerRemovesForeign.body.code, "agent_not_found");
+  assert.equal(outsiderRemoves.status, 403);
 
   const outsiderAdd = await call(base, `/api/channels/${channel.id}/members`, {
     method: "POST", token: outsiderToken, body: { agentId: agentMember.id },
@@ -122,6 +122,30 @@ test("non-owner members can add their own agent but never someone else's", async
   const removedAudits = agentAuditRows(app.db).filter((row) => row.action === "channel_agent_removed");
   assert.equal(removedAudits.length, 1, "repeat removal must not append another audit");
   assert.equal(removedAudits.every((row) => row.reason === "member_removed" && row.actor === member.accountId), true);
+
+  // Agent 已离群时群主也不能移（防任意探测他人 Agent）
+  const ownerRemovesAbsent = await call(base, `/api/channels/${channel.id}/members/${agentMember.id}`, {
+    method: "DELETE", token: ownerToken,
+  });
+  assert.equal(ownerRemovesAbsent.status, 400);
+  assert.equal(ownerRemovesAbsent.body.code, "agent_not_found");
+
+  // 创建者重新拉入群后，群主可治理移出：审计区分 owner_removed，线程同步
+  const readdedByCreator = await call(base, `/api/channels/${channel.id}/members`, {
+    method: "POST", token: memberToken, body: { agentId: agentMember.id },
+  });
+  assert.equal(readdedByCreator.status, 200);
+  const ownerRemoves = await call(base, `/api/channels/${channel.id}/members/${agentMember.id}`, {
+    method: "DELETE", token: ownerToken,
+  });
+  assert.equal(ownerRemoves.status, 200);
+  assert.equal(ownerRemoves.body.agents.some((agent) => agent.id === agentMember.id), false);
+  assert.equal(activeIn(app.db, channel.id, agentMember.id), false);
+  assert.equal(activeIn(app.db, thread.id, agentMember.id), false, "owner removal syncs threads too");
+  const allRemoved = agentAuditRows(app.db).filter((row) => row.action === "channel_agent_removed");
+  assert.equal(allRemoved.length, 2);
+  assert.equal(allRemoved[1].reason, "owner_removed");
+  assert.equal(allRemoved[1].actor, owner.accountId);
 });
 
 test("#ALL and DM channels reject agent membership changes", async (t) => {
@@ -198,4 +222,52 @@ test("a member leaving on their own cascades agents with self_left reason", asyn
     "SELECT content FROM message WHERE channel_id=? AND sender_type='system' ORDER BY created_at DESC LIMIT 1",
   ).get(channel.id);
   assert.match(receipt.content, /「成员Agent」/);
+});
+
+test("invited member's agent can address the foreign-owned channel by name, thread and uuid", async (t) => {
+  const { app, base, channel, thread, outsider, memberToken, agentMember } = await setup(t);
+  const added = await call(base, `/api/channels/${channel.id}/members`, {
+    method: "POST", token: memberToken, body: { agentId: agentMember.id },
+  });
+  assert.equal(added.status, 200);
+
+  // 频道 owner 是群主，Agent 的 owner 域是创建者（被邀请成员）：
+  // 名称/线程寻址必须按成员关系放行，与投递侧同口径，否则「收得到 @ 却回不出去」。
+  const nameTarget = `#${channel.name}`;
+  const threadTarget = `#${channel.name}:${thread.short_id}`;
+  for (const target of [nameTarget, threadTarget, channel.id, thread.id]) {
+    const history = await call(base, `/internal/agent-api/history?channel=${encodeURIComponent(target)}`, {
+      agentId: agentMember.id,
+    });
+    assert.equal(history.status, 200, `history via ${target}`);
+  }
+  const members = await call(base, `/internal/agent-api/channel-members?channel=${encodeURIComponent(nameTarget)}`, {
+    agentId: agentMember.id,
+  });
+  assert.equal(members.status, 200);
+
+  const sent = await call(base, "/internal/agent-api/send", {
+    method: "POST", agentId: agentMember.id, body: { target: threadTarget, content: "跨 owner 域回复" },
+  });
+  assert.equal(sent.status, 200);
+  assert.equal(sent.body.state, "sent");
+
+  // 非成员 Agent 仍 404：租户隔离不放松。
+  const outsiderAgent = upsertMember(app.db, {
+    kind: "agent", name: "outsider_agent", displayName: "旁观Agent", credentialKey: mintAgentToken(53), creatorId: outsider.humanId,
+  });
+  const foreign = await call(base, `/internal/agent-api/history?channel=${encodeURIComponent(nameTarget)}`, {
+    agentId: outsiderAgent.id,
+  });
+  assert.equal(foreign.status, 404);
+  assert.equal(foreign.body.code, "channel_not_found");
+
+  // 移出频道后名称寻址立即失效。
+  await call(base, `/api/channels/${channel.id}/members/${agentMember.id}`, {
+    method: "DELETE", token: memberToken,
+  });
+  const afterRemoval = await call(base, `/internal/agent-api/history?channel=${encodeURIComponent(nameTarget)}`, {
+    agentId: agentMember.id,
+  });
+  assert.equal(afterRemoval.status, 404);
 });

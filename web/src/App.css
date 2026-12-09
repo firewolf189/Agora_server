@@ -19,6 +19,19 @@ select {
   font: inherit;
 }
 
+/* 全局统一下拉框：隐藏原生箭头（贴边易出框），内嵌小 chevron 并预留右侧空间。
+   上下文规则须用 background-color（background 简写会清掉 background-image），
+   且 padding 简写要含右侧让位。 */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 4px 24px 4px 8px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8f98' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 10px 6px;
+}
+
 button {
   color: inherit;
 }
@@ -106,14 +119,15 @@ select:focus-visible {
   content: '';
 }
 
-.language-switch {
+.language-switch,
+.theme-switch {
   flex: 0 0 auto;
   margin-left: auto;
-  padding: 6px 8px;
+  padding: 6px 24px 6px 8px;
   border: 1px solid var(--border);
   border-radius: 7px;
   color: var(--text-muted);
-  background: var(--surface-raised);
+  background-color: var(--surface-raised);
   font-size: 11px;
 }
 
@@ -926,10 +940,10 @@ select:focus-visible {
 .activity-nudge-target select {
   flex: 1 1 auto;
   min-width: 0;
-  padding: 5px 7px;
+  padding: 5px 22px 5px 7px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--surface-raised);
+  background-color: var(--surface-raised);
   color: var(--text);
   font-size: 11px;
 }
@@ -1749,6 +1763,40 @@ body.resizing-panel iframe {
   background: var(--surface-raised);
 }
 
+/* 聊天内联缩略图：固定高度框，加载前后布局不跳变（防滚动缓存污染）。 */
+.attachment-inline-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(360px, 100%);
+  height: 220px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-raised);
+}
+
+.attachment-inline-button {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: zoom-in;
+}
+
+.attachment-inline-button img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.attachment-inline-placeholder {
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
 .attachment-icon {
   display: grid;
   place-items: center;
@@ -1904,8 +1952,11 @@ body.resizing-panel iframe {
   text-decoration: none;
 }
 
+/* 自己发的消息：附件/内联图贴右侧头像下方（微信/钉钉式）。
+   attachment-list 是 grid 且宽度可撑满，仅靠 margin-left 无法让内部项右靠。 */
 .message.current-user .attachment-list {
   margin-left: auto;
+  justify-items: end;
 }
 
 .delivery-list,
@@ -2184,7 +2235,9 @@ body.resizing-panel iframe {
   right: 8px;
   bottom: calc(100% + 8px);
   left: 8px;
-  overflow: hidden;
+  /* 候选多时内部滚动，配合上下键导航的 scrollIntoView 跟随。 */
+  max-height: 240px;
+  overflow-y: auto;
   padding: 5px;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -2206,6 +2259,11 @@ body.resizing-panel iframe {
 }
 
 .mention-menu button:hover {
+  background: var(--accent-soft);
+}
+
+/* 键盘上下键选中的候选项：与 hover 同底色，鼠标移入会同步高亮。 */
+.mention-menu button.active {
   background: var(--accent-soft);
 }
 
@@ -2314,11 +2372,11 @@ body.resizing-panel iframe {
 .membership-add-row select {
   min-width: 0;
   height: 34px;
-  padding: 0 8px;
+  padding: 0 22px 0 8px;
   border: 1px solid var(--border-strong);
   border-radius: 7px;
   color: var(--text);
-  background: var(--surface-raised);
+  background-color: var(--surface-raised);
   font-size: 10px;
 }
 
@@ -3358,8 +3416,12 @@ button.upgrade-alert.upgrade-action:disabled {
   border-radius: 7px;
   outline: 0;
   color: var(--text-strong);
-  background: var(--surface);
+  background-color: var(--surface);
   font-size: 11px;
+}
+
+.resource-form select {
+  padding-right: 24px;
 }
 
 .resource-form textarea {
@@ -4440,11 +4502,11 @@ button.upgrade-alert.upgrade-action:disabled {
 .files-uploader select {
   flex: 1;
   min-width: 0;
-  padding: 5px 8px;
+  padding: 5px 22px 5px 8px;
   border: 1px solid var(--border);
   border-radius: 7px;
   color: var(--text-strong);
-  background: var(--surface);
+  background-color: var(--surface);
   font-size: 10px;
 }
 
@@ -4740,6 +4802,44 @@ button.upgrade-alert.upgrade-action:disabled {
   background: var(--surface-muted, #f4f5f7);
 }
 
+/* 语言二级菜单：父项右侧箭头指示展开；子项内联缩进，当前语言打勾。 */
+.user-menu-language {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.user-menu-language-arrow {
+  color: var(--text-faint, #9aa0a8);
+  font-size: 10px;
+}
+
+.user-menu-language-sub {
+  display: flex;
+  flex-direction: column;
+  margin: 2px 0 2px 12px;
+  padding-left: 8px;
+  border-left: 2px solid var(--border, #e2e4e9);
+}
+
+.user-menu-language-sub button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.user-menu-language-sub button[aria-checked='true'] {
+  color: var(--accent-strong, #b45309);
+  font-weight: 600;
+}
+
+.user-menu-language-check {
+  display: inline-block;
+  width: 12px;
+  font-size: 11px;
+}
+
 .user-menu-signout {
   color: var(--danger, #dc2626);
 }
@@ -4852,6 +4952,10 @@ button.upgrade-alert.upgrade-action:disabled {
   font-size: 13px;
 }
 
+.admin-user-create-row select {
+  padding-right: 24px;
+}
+
 .admin-user-create-row input[type='email'] {
   flex: 1 1 200px;
 }
@@ -4881,9 +4985,55 @@ button.upgrade-alert.upgrade-action:disabled {
 }
 
 .admin-users-table select {
-  padding: 5px 8px;
+  padding: 5px 24px 5px 8px;
   border: 1px solid var(--border, #e2e4e9);
   border-radius: 8px;
+  background-color: var(--surface-raised);
+}
+
+.admin-users-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-users-sort:hover {
+  color: var(--text-strong);
+}
+
+.admin-users-sort.active {
+  color: var(--accent-strong);
+}
+
+.admin-users-sort-arrow {
+  font-size: 9px;
+}
+
+.admin-users-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.admin-users-pager button {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.admin-users-pager button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .admin-user-actions {
@@ -5052,6 +5202,10 @@ button.upgrade-alert.upgrade-action:disabled {
   font-size: 13px;
 }
 
+.release-sync-form select {
+  padding-right: 24px;
+}
+
 .release-sync-form input {
   width: 140px;
 }
@@ -5174,9 +5328,7 @@ button.avatar:hover {
   background: none;
 }
 
-.user-menu-language {
-  display: none;
-}
+/* 语言切换常驻账号菜单，PC/手机均可见。 */
 
 /* ---- 手机布局（≤700px）：PC 布局不受影响 ----
    顶栏页签移到屏幕底部成为标签栏（拇指可达），语言切换收进账号菜单，
@@ -5225,16 +5377,14 @@ button.avatar:hover {
     content: none;
   }
 
-  .language-switch {
-    display: none;
+  /* 主题切换移动端保留（顶栏品牌只剩 logo，空间足够）；语言在账号菜单内。 */
+  .theme-switch {
+    padding: 4px 20px 4px 6px;
+    font-size: 10px;
   }
 
   .user-menu {
     margin-left: auto;
-  }
-
-  .user-menu-language {
-    display: block;
   }
 
   .activity-strip {

@@ -128,3 +128,35 @@ describe('composer attachment upload', () => {
     expect(screen.queryByText('design.md')).not.toBeInTheDocument()
   })
 })
+
+describe('human message bubble', () => {
+  const humanMessage = (overrides = {}) => ({
+    id: 'm-1', seq: 1, senderType: 'human', senderId: 'h-1', senderName: 'chencheng',
+    content: '', createdAt: new Date().toISOString(), channelKind: 'public',
+    attachments: [attachmentView], ...overrides,
+  })
+
+  it('omits the bubble when the message only carries attachments', () => {
+    const { container } = renderConversation({ conversation: { messages: [humanMessage()] } })
+    expect(container.querySelector('.message-bubble')).not.toBeInTheDocument()
+    expect(screen.getByText('design.md')).toBeInTheDocument()
+  })
+
+  it('omits the bubble for whitespace-only content', () => {
+    const { container } = renderConversation({ conversation: { messages: [humanMessage({ content: '  \n ' })] } })
+    expect(container.querySelector('.message-bubble')).not.toBeInTheDocument()
+  })
+
+  it('keeps the bubble when the message has text', () => {
+    const { container } = renderConversation({ conversation: { messages: [humanMessage({ content: 'look at this' })] } })
+    expect(container.querySelector('.message-bubble')).toBeInTheDocument()
+    expect(screen.getByText('look at this')).toBeInTheDocument()
+  })
+
+  it('marks own messages as current-user so attachments align right under the avatar', () => {
+    const { container } = renderConversation({ conversation: { messages: [humanMessage()] } })
+    const article = container.querySelector('article.message')
+    expect(article).toHaveClass('current-user')
+    expect(article.querySelector('.attachment-list')).toBeInTheDocument()
+  })
+})

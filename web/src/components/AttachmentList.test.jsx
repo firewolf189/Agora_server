@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../i18n.jsx'
 import AttachmentList from './AttachmentList.jsx'
+import { resetInlineImageCache } from '../inlineImageCache.js'
 
 const markdown = {
   id: 'attachment-markdown', filename: 'design.md', mimeType: 'text/markdown', sizeBytes: 128,
@@ -152,5 +153,103 @@ describe('message attachments', () => {
     const dialog = await screen.findByRole('dialog', { name: 'design.md' })
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Unable to load attachment preview.')
     expect(within(dialog).getByRole('link', { name: 'Download' })).toBeInTheDocument()
+  })
+})
+
+describe('inline chat images', () => {
+  function blobResponse() {
+    return { ok: true, blob: async () => new Blob([new Uint8Array(8)], { type: 'image/png' }) }
+  }
+
+  function renderInline(attachments) {
+    return render(<I18nProvider><AttachmentList attachments={attachments} inlineImages /></I18nProvider>)
+  }
+
+  beforeEach(() => {
+    // jsdom 没有 objectURL 实现；缓存是模块级的，用例间必须清空。
+    URL.createObjectURL = vi.fn(() => `blob:mock-${Math.random().toString(36).slice(2)}`)
+    URL.revokeObjectURL = vi.fn()
+    resetInlineImageCache()
+  })
+
+  afterEach(() => {
+    resetInlineImageCache()
+    delete URL.createObjectURL
+    delete URL.revokeObjectURL
+  })
+
+  it('renders a small image inline and opens the full preview on click', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(blobResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    renderInline([image])
+
+    const inline = await screen.findByRole('img', { name: 'preview.png' })
+    expect(inline.getAttribute('src')).toMatch(/^blob:/)
+    expect(fetchMock).toHaveBeenCalledWith('/api/attachments/attachment-image?disposition=inline')
+
+    await user.click(screen.getByRole('button', { name: 'Preview preview.png' }))
+    const dialog = screen.getByRole('dialog', { name: 'preview.png' })
+    expect(within(dialog).getByRole('img', { name: 'preview.png' })).toHaveAttribute(
+      'src', '/api/attachments/attachment-image?disposition=inline',
+    )
+  })
+
+  it('keeps cards by default and for oversized or non-image attachments', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(blobResponse())
+    vi.stubGlobal('fetch', fetchMock)
+
+    // 默认（文件面板口径）：不内联、不下载任何字节。
+    const { unmount } = renderAttachments([image])
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Preview preview.png' })).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+    unmount()
+
+    // 内联开启：>5MB 大图与非图片仍走卡片。
+    renderInline([
+      image,
+      { id: 'big', filename: 'big.png', mimeType: 'image/png', sizeBytes: 6 * 1024 * 1024 },
+      markdown,
+    ])
+    await screen.findByRole('img', { name: 'preview.png' })
+    expect(screen.getAllByRole('img')).toHaveLength(1)
+    expect(screen.getByRole('link', { name: 'Download big.png' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Preview design.md' })).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('falls back to a card when the inline download fails', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }))
+    renderInline([image])
+
+    expect(await screen.findByRole('button', { name: 'Preview preview.png' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Download preview.png' })).toBeInTheDocument()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+  })
+
+  it('reuses the cached blob across remounts despite no-store responses', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(blobResponse())
+    vi.stubGlobal('fetch', fetchMock)
+
+    const first = renderInline([image])
+    await screen.findByRole('img', { name: 'preview.png' })
+    first.unmount()
+
+    renderInline([image])
+    await screen.findByRole('img', { name: 'preview.png' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('evicts the oldest cached blobs beyond the entry cap', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(blobResponse()))
+    const many = Array.from({ length: 25 }, (_, index) => ({
+      id: `img-${index}`, filename: `img-${index}.png`, mimeType: 'image/png', sizeBytes: 64,
+    }))
+    renderInline(many)
+
+    await screen.findByRole('img', { name: 'img-24.png' })
+    // 25 张超过 24 张上限：最旧的一张被逐出并 revoke。
+    expect(URL.revokeObjectURL).toHaveBeenCalled()
   })
 })

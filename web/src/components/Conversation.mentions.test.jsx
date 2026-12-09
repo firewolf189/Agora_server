@@ -76,6 +76,84 @@ describe('quick wake-mentions row', () => {
   })
 })
 
+describe('@ suggestion keyboard navigation', () => {
+  const planner = { id: 'planner', name: 'planner', displayName: 'Planner', runtime: 'claude', status: 'active', started: true }
+
+  // draft 受控：键盘导航测试需要真实输入回写，复用同一 conversation 桩。
+  function StatefulConversation({ agents }) {
+    const [draft, setDraft] = useState('')
+    const [mentions, setMentions] = useState([])
+    const conversation = {
+      messages: [], rootMessage: null, hasOlder: false, loading: false, loadingOlder: false,
+      sending: false, error: '', fanoutByMessage: {}, clearError: () => {},
+      loadOlder: async () => {}, locateMessage: async () => false,
+      sendMessage: async () => null, resetIdempotencyKey: () => {}, updateRoute: () => {},
+    }
+    return (
+      <I18nProvider>
+        <Conversation channel={channel} agents={agents} humans={[]} currentUser={{ id: 'h-1', name: 'chen' }}
+          conversation={conversation} draft={draft} onDraftChange={setDraft}
+          onOpenThread={() => {}} onSent={() => {}} scrollPositions={{ current: new Map() }}
+          mentions={mentions} onMentionsChange={setMentions} />
+      </I18nProvider>
+    )
+  }
+
+  const activeOption = () => document.querySelector('.mention-menu button.active')
+
+  it('moves the highlight with arrow keys and inserts the highlighted agent on Enter', async () => {
+    const user = userEvent.setup()
+    render(<StatefulConversation agents={[coder, planner]} />)
+    const composer = screen.getByRole('textbox', { name: 'Message ALL' })
+    await user.type(composer, '@')
+    expect(activeOption()).toHaveTextContent('@all')
+    await user.type(composer, '{ArrowDown}')
+    expect(activeOption()).toHaveTextContent('@Coder')
+    expect(composer).toHaveAttribute('aria-activedescendant', 'mention-option-1')
+    await user.type(composer, '{ArrowDown}')
+    expect(activeOption()).toHaveTextContent('@Planner')
+    await user.type(composer, '{Enter}')
+    expect(composer).toHaveValue('@Planner ')
+    expect(document.querySelector('.mention-menu')).not.toBeInTheDocument()
+  })
+
+  it('wraps around with ArrowUp from the first option and ArrowDown from the last', async () => {
+    const user = userEvent.setup()
+    render(<StatefulConversation agents={[coder, planner]} />)
+    const composer = screen.getByRole('textbox', { name: 'Message ALL' })
+    await user.type(composer, '@{ArrowUp}')
+    expect(activeOption()).toHaveTextContent('@Planner')
+    await user.type(composer, '{ArrowDown}')
+    expect(activeOption()).toHaveTextContent('@all')
+    await user.type(composer, '{Enter}')
+    expect(composer).toHaveValue('@all ')
+  })
+
+  it('resets the highlight to the first match when the query narrows', async () => {
+    const user = userEvent.setup()
+    render(<StatefulConversation agents={[coder, planner]} />)
+    const composer = screen.getByRole('textbox', { name: 'Message ALL' })
+    await user.type(composer, '@{ArrowDown}')
+    expect(activeOption()).toHaveTextContent('@Coder')
+    await user.type(composer, 'P')
+    expect(activeOption()).toHaveTextContent('@Planner')
+    await user.type(composer, '{Enter}')
+    expect(composer).toHaveValue('@Planner ')
+  })
+
+  it('keeps Enter inserting the first suggestion without navigation and Esc closing the menu', async () => {
+    const user = userEvent.setup()
+    render(<StatefulConversation agents={[coder, planner]} />)
+    const composer = screen.getByRole('textbox', { name: 'Message ALL' })
+    await user.type(composer, '@{Enter}')
+    expect(composer).toHaveValue('@all ')
+    await user.type(composer, '@Cod')
+    expect(document.querySelector('.mention-menu')).toBeInTheDocument()
+    await user.type(composer, '{Escape}')
+    expect(document.querySelector('.mention-menu')).not.toBeInTheDocument()
+    expect(composer).toHaveValue('@all @Cod')
+  })
+})
 describe('@ completion includes invited humans', () => {
   const alice = { id: 'h-2', name: 'alice@example.com', displayName: 'Alice' }
   const currentUser = { id: 'h-1', name: 'chen', displayName: 'Chen' }

@@ -205,6 +205,8 @@ export default function ChatView({
   const [taskFocus, setTaskFocus] = useState(null)
   const [locateRequest, setLocateRequest] = useState(null)
   const scrollPositions = useRef(new Map())
+  // 与 Conversation 共享：useConversation 依据它决定是否裁剪消息窗口。
+  const stickToBottom = useRef(true)
   const panelRequest = useRef(0)
   const [leftWidth, setLeftWidth] = useState(() => readPanelWidth(LEFT_WIDTH_KEY, LEFT_DEFAULT, LEFT_MIN, leftMax()))
   const [contextWidth, setContextWidth] = useState(() => readPanelWidth(CONTEXT_WIDTH_KEY, CONTEXT_DEFAULT, CONTEXT_MIN, contextMax()))
@@ -232,6 +234,14 @@ export default function ChatView({
       setActionNotice(t('You are no longer a member of this channel.'))
     }
   }, [loadChannels, onSelectChannel, selectedChannelId, t])
+  // 主动退群成功后的本地清理（与 SSE channel.membership 同口径，幂等）。
+  const handleLeftChannel = useCallback((channelId) => {
+    loadChannels().catch(() => {})
+    if (channelId === selectedChannelId) {
+      onSelectChannel(null)
+      setActionNotice(t('You left the channel.'))
+    }
+  }, [loadChannels, onSelectChannel, selectedChannelId, t])
   const refreshMembers = useCallback((channelId) => api(`/api/channels/${encodeURIComponent(channelId)}/members`)
     .then((data) => {
       setMembersByChannel((current) => ({ ...current, [channelId]: data.agents }))
@@ -248,7 +258,7 @@ export default function ChatView({
   const conversation = useConversation(selectedChannelId, {
     onMessage: handleMessage, onAgentEvent, onFilesChanged: handleFilesChanged,
     onTaskChanged: handleTaskChanged, onMembership: handleMembership,
-    onMembersChanged: handleMembersChanged,
+    onMembersChanged: handleMembersChanged, stickToBottom,
   })
 
   useEffect(() => {
@@ -637,7 +647,7 @@ export default function ChatView({
           mentions={mentionsByChannel[selectedChannelId] || []}
           onMentionsChange={(mentions) => setMentionsByChannel((current) => ({ ...current, [selectedChannelId]: mentions }))}
           onOpenThread={openThread} onSent={handleSent} scrollPositions={scrollPositions} locate={locateRequest}
-          onOpenAgent={setAgentDetailId} onConvertTask={convertToTask}
+          onOpenAgent={setAgentDetailId} onConvertTask={convertToTask} stickToBottom={stickToBottom}
           onOpenTask={(message) => openTask(message.channelId, message.task?.taskNumber)} />
       </main>
 
@@ -655,7 +665,8 @@ export default function ChatView({
         scrollPositions={scrollPositions} filesRevision={filesRevision} onLocateFile={locateFile} locate={locateRequest}
         onOpenAgent={setAgentDetailId} tasksRevision={tasksRevision} taskFocus={taskFocus}
         onTaskChanged={handleTaskChanged}
-        onTaskLocateMessage={locateTaskMessage} onOpenTask={(message) => openTask(message.channelId, message.task?.taskNumber)} />}
+        onTaskLocateMessage={locateTaskMessage} onOpenTask={(message) => openTask(message.channelId, message.task?.taskNumber)}
+        onLeftChannel={handleLeftChannel} />}
       </>}
       {channelDialog && <AddChannelDialog agents={agents} channel={channelDialog.channel}
         channelAgents={channelDialog.channel ? channelAgents : []} onClose={() => setChannelDialog(null)} onSaved={channelSaved} />}

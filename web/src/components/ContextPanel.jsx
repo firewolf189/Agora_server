@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Conversation from './Conversation.jsx'
 import ChannelFilesPanel from './ChannelFilesPanel.jsx'
 import TaskBoardPanel from './TaskBoardPanel.jsx'
@@ -42,6 +42,7 @@ export default function ContextPanel({
   onLocateFile,
   locate = null,
   onOpenAgent = null,
+  onLeftChannel,
 }) {
   const { t } = useI18n()
   const [candidate, setCandidate] = useState('')
@@ -49,10 +50,13 @@ export default function ContextPanel({
   const [membershipError, setMembershipError] = useState('')
   const [inviteOpen, setInviteOpen] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(null)
+  const [confirmLeave, setConfirmLeave] = useState(false)
   const threadId = panel.type === 'thread' ? panel.channelId : null
   const thread = channels.find((channel) => channel.id === threadId)
   const parent = channels.find((channel) => channel.id === thread?.parentChannelId)
-  const conversation = useConversation(threadId, { onMessage, onAgentEvent })
+  // 与线程 Conversation 共享：消息窗口截断依据它判断用户是否跟随底部。
+  const threadStickToBottom = useRef(true)
+  const conversation = useConversation(threadId, { onMessage, onAgentEvent, stickToBottom: threadStickToBottom })
   const selectedAgent = panel.type === 'agent'
     ? agents.find((agent) => agent.id === panel.agentId)
     : null
@@ -86,6 +90,10 @@ export default function ContextPanel({
     || (managedChannel?.ownerId && managedChannel.ownerId === currentUser.id)))
   // 禁言是群主专属治理动作：admin 也不显示入口（与服务端口径一致）。
   const isOwner = Boolean(currentUser && managedChannel?.ownerId === currentUser.id)
+  // 被邀请成员可主动退群；群主不可退（服务端 owner_cannot_leave 同口径）。
+  const canLeave = Boolean(managedChannel && !managedChannel.system
+    && ['public', 'private'].includes(managedChannel.kind)
+    && currentUser && managedChannel.ownerId && managedChannel.ownerId !== currentUser.id)
   const removableHumans = channelHumans.filter((human) => human.accountId
     && human.id !== currentUser?.id && human.role !== 'owner')
 
@@ -100,6 +108,23 @@ export default function ContextPanel({
         : { method: 'DELETE' })
       onChannelAgentsChange(managedChannel.id, result.agents)
       if (included) setCandidate('')
+    } catch (reason) {
+      setMembershipError(reason.message)
+    } finally {
+      setMembershipBusy('')
+    }
+  }
+
+  async function leaveChannel() {
+    if (!managedChannel || membershipBusy) return
+    setMembershipBusy('leave')
+    setMembershipError('')
+    try {
+      await api(`/api/channels/${encodeURIComponent(managedChannel.id)}/leave`, { method: 'POST', body: '{}' })
+      setConfirmLeave(false)
+      // SSE channel.membership 也会触发同样的清理；这里本地先行，
+      // 断线时退群也不会卡在已退出的频道视图里。
+      onLeftChannel?.(managedChannel.id)
     } catch (reason) {
       setMembershipError(reason.message)
     } finally {
@@ -155,7 +180,7 @@ export default function ContextPanel({
             mentions={mentionsByChannel[thread.id] || []}
             onMentionsChange={(mentions) => onMentionsChange((current) => ({ ...current, [thread.id]: mentions }))}
             onSent={onSent} scrollPositions={scrollPositions} locate={locate} onOpenAgent={onOpenAgent}
-            onOpenTask={onOpenTask} />
+            onOpenTask={onOpenTask} stickToBottom={threadStickToBottom} />
         </div>
       )}
       {panel.type === 'thread' && !thread && <div className="empty-state">{t('Loading thread…')}</div>}
@@ -182,6 +207,23 @@ export default function ContextPanel({
             <section className="invite-section" aria-label={t('Invite people')}>
               <button type="button" className="primary-action" onClick={() => setInviteOpen(true)}>{t('Invite people')}</button>
               <p>{t('Invitees will see all messages posted before they join.')}</p>
+            </section>
+          )}
+          {canLeave && (
+            <section className="invite-section" aria-label={t('Leave channel')}>
+              {confirmLeave ? (
+                <div className="human-remove-confirm">
+                  <span>{t('Leave #{name}? You will stop receiving its messages.', { name: managedChannel.name })}</span>
+                  <button type="button" className="danger-action" disabled={membershipBusy === 'leave'}
+                    onClick={leaveChannel}>
+                    {membershipBusy === 'leave' ? t('Leaving…') : t('Confirm leave')}
+                  </button>
+                  <button type="button" className="secondary-action" onClick={() => setConfirmLeave(false)}>{t('Cancel')}</button>
+                </div>
+              ) : (
+                <button type="button" className="secondary-action" onClick={() => setConfirmLeave(true)}>{t('Leave channel')}</button>
+              )}
+              {membershipError && <div className="form-error" role="alert">{membershipError}</div>}
             </section>
           )}
           <section className="human-group" aria-label={t('Humans')}>
@@ -242,11 +284,12 @@ export default function ContextPanel({
             {membershipError && <div className="form-error" role="alert">{membershipError}</div>}
           </section>}
           <div className="agent-list">
+            {/* 移除门控：创建者可移出自己的 Agent；群主可治理群内任何 Agent（服务端同口径）。 */}
             {channelAgents.map((agent) => <AgentDetails key={agent.id} agent={agent} computers={computers} t={t}
               boardAgent={boardAgents.find((item) => item.id === agent.id)} nowMs={boardNowMs}
               isDefault={managedChannel?.defaultAgentId === agent.id}
               onOpenDm={onOpenDm} onMention={onMention} busy={Boolean(membershipBusy)}
-              onRemove={managedChannel?.system || agent.creatorId !== currentUser?.id ? undefined : () => updateMembership(agent.id, false)} />)}
+              onRemove={managedChannel?.system || (agent.creatorId !== currentUser?.id && !isOwner) ? undefined : () => updateMembership(agent.id, false)} />)}
             {!channelAgents.length && <div className="empty-state">{t('No agents in this channel. Add one above to enable agent work.')}</div>}
           </div>
         </div>

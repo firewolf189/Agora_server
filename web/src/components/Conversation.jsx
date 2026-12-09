@@ -11,6 +11,28 @@ import { copyText as copyToClipboard } from '../clipboard.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
 
 const QUICK_MENTIONS_KEY = 'agora-quick-mentions-expanded'
+const COMPOSER_HISTORY_KEY = 'agora-composer-history'
+const MAX_COMPOSER_HISTORY = 50
+
+// 输入历史按频道持久化：上下键翻阅已发送消息，形如 shell 历史。
+function readComposerHistory(channelId) {
+  try {
+    const all = JSON.parse(localStorage.getItem(COMPOSER_HISTORY_KEY) || '{}')
+    return Array.isArray(all[channelId]) ? all[channelId] : []
+  } catch { return [] }
+}
+
+function pushComposerHistory(channelId, text) {
+  const entry = text.trim()
+  if (!entry) return
+  try {
+    const all = JSON.parse(localStorage.getItem(COMPOSER_HISTORY_KEY) || '{}')
+    const list = Array.isArray(all[channelId]) ? all[channelId] : []
+    if (list[list.length - 1] === entry) return
+    all[channelId] = [...list, entry].slice(-MAX_COMPOSER_HISTORY)
+    localStorage.setItem(COMPOSER_HISTORY_KEY, JSON.stringify(all))
+  } catch { /* 存储不可用时静默降级，不影响发送 */ }
+}
 
 const mentionPattern = /@([\p{L}\p{N}_.-]*(?: [\p{L}\p{N}_.-]*)*)$/u
 
@@ -144,15 +166,18 @@ function Message({ message, fanout, agents = [], humans = [], currentUser, onOpe
           <span className="sequence">#{message.seq}</span>
         </div>
         {isHuman ? (
-          <div className="message-bubble">
-            <MarkdownContent content={message.content} agents={agents} humans={humans}
-              mentionIds={message.mentionIds} allowAll={message.channelKind !== 'dm'} />
-          </div>
+          // 只发附件没发文字时不渲染空气泡（微信/钉钉式纯图消息）。
+          message.content?.trim() ? (
+            <div className="message-bubble">
+              <MarkdownContent content={message.content} agents={agents} humans={humans}
+                mentionIds={message.mentionIds} allowAll={message.channelKind !== 'dm'} />
+            </div>
+          ) : null
         ) : (
           <MarkdownContent content={message.content} agents={agents} humans={humans}
             mentionIds={message.mentionIds} allowAll={message.channelKind !== 'dm'} />
         )}
-        <AttachmentList attachments={message.attachments} />
+        <AttachmentList attachments={message.attachments} inlineImages />
         {message.task && (
           <div className="message-task">
             <TaskBadge taskNumber={message.task.taskNumber} status={message.task.status}
@@ -236,6 +261,7 @@ export default function Conversation({
   onOpenAgent = null,
   onConvertTask = null,
   onOpenTask = null,
+  stickToBottom: stickToBottomRef = null,
 }) {
   const { language, t } = useI18n()
   const isMobile = useIsMobile()
@@ -250,7 +276,9 @@ export default function Conversation({
   }
   const composerRef = useRef(null)
   const scrollRef = useRef(null)
-  const stickToBottom = useRef(true)
+  // 外部传入时与 useConversation 共享同一 ref：窗口截断要知道用户是否在底部。
+  const localStickToBottom = useRef(true)
+  const stickToBottom = stickToBottomRef || localStickToBottom
   const previousChannel = useRef(null)
   const previousHeight = useRef(null)
   const [mentionState, setMentionState] = useState({ channelId: null, query: null })
@@ -296,6 +324,23 @@ export default function Conversation({
   const showAllSuggestion = mentionQuery !== null && canBroadcast
     && 'all'.startsWith(mentionQuery.toLowerCase())
   const hasMentionSuggestions = showAllSuggestion || mentionSuggestions.length > 0
+  // 键盘导航候选列表：@all（若匹配）恒在首位，其后是 agent/人类候选。
+  const mentionOptions = useMemo(() => [
+    ...(showAllSuggestion ? ['all'] : []),
+    ...mentionSuggestions,
+  ], [showAllSuggestion, mentionSuggestions])
+  const [mentionIndex, setMentionIndex] = useState(0)
+  const mentionMenuRef = useRef(null)
+  // 历史翻阅：index 为 null 表示未在翻阅；savedDraft 保留进入翻阅前的在途草稿，翻回最新之后恢复。
+  const [historyState, setHistoryState] = useState({ channelId: null, index: null })
+  const historySavedDraft = useRef('')
+  const historyIndex = historyState.channelId === channel?.id ? historyState.index : null
+  const activeMentionIndex = mentionOptions.length ? Math.min(mentionIndex, mentionOptions.length - 1) : 0
+  // 高亮项随键盘滚动进可视区（候选多时菜单内部可滚动）。
+  useEffect(() => {
+    if (mentionQuery === null) return
+    mentionMenuRef.current?.querySelector('button.active')?.scrollIntoView?.({ block: 'nearest' })
+  }, [activeMentionIndex, mentionQuery])
   const humanDirectory = useMemo(() => {
     const directory = []
     const ids = new Set()
@@ -370,15 +415,32 @@ export default function Conversation({
   }, [locatedId, messages, channel, scrollPositions])
 
   function setMentionQuery(query) {
+    // 仅查询词真正变化时高亮回到第一项；点击输入框重算出的相同查询不复位键盘选择。
+    if (query !== mentionQuery) setMentionIndex(0)
     setMentionState({ channelId: channel?.id || null, query })
   }
 
   function updateDraft(value, caret, resetKey = true) {
-    if (resetKey && value !== draft) resetIdempotencyKey()
+    if (resetKey && value !== draft) {
+      resetIdempotencyKey()
+      // 手动编辑打断历史翻阅链：下次上键重新从最新一条开始。
+      setHistoryState({ channelId: null, index: null })
+    }
     onDraftChange(value)
     onMentionsChange?.(reconcileMentions(mentions, value))
     const match = value.slice(0, caret).match(mentionPattern)
     setMentionQuery(match ? match[1] : null)
+  }
+
+  // 翻阅历史：index 传 null 表示退出翻阅并恢复在途草稿。光标落到末尾，
+  // 与 insertMention 同款守卫：rAF 前用户已继续输入则不再搬移光标。
+  function recallHistory(text, index) {
+    updateDraft(text, text.length)
+    setHistoryState(index === null ? { channelId: null, index: null } : { channelId: channel?.id || null, index })
+    const input = composerRef.current
+    requestAnimationFrame(() => {
+      if (input && input.value === text) input.setSelectionRange(text.length, text.length)
+    })
   }
 
   function insertMention(target) {
@@ -404,7 +466,8 @@ export default function Conversation({
     setMentionQuery(null)
     requestAnimationFrame(() => {
       input?.focus()
-      input?.setSelectionRange(nextBefore.length, nextBefore.length)
+      // 落光标前用户已继续输入时不再搬移光标，防快速打字被回拉插错位置。
+      if (input && input.value === nextContent) input.setSelectionRange(nextBefore.length, nextBefore.length)
     })
   }
 
@@ -496,6 +559,9 @@ export default function Conversation({
     try {
       const result = await sendMessage(draft, mentions.map((mention) => mention.id), ready.map((item) => item.attachment.id))
       if (!result) return
+      // 发送成功才入历史：上下键可翻阅复用；连续重复去重在 push 内处理。
+      pushComposerHistory(channelId, draft)
+      setHistoryState({ channelId: null, index: null })
       const sentIds = new Set(ready.map((item) => item.localId))
       updatePending(channelId, (items) => items.filter((item) => !sentIds.has(item.localId)))
       setAttachmentError('')
@@ -519,11 +585,41 @@ export default function Conversation({
     // 输入法组词时回车用于选词：Safari 会在 compositionend 之后才派发 keydown，
     // 此时 isComposing 已是 false，只能靠 keyCode 229 识别。
     if (composingRef.current || event.nativeEvent?.isComposing || event.nativeEvent?.keyCode === 229) return
+    const menuOpen = mentionQuery !== null && hasMentionSuggestions
+    // @ 候选菜单打开时上下键循环选择；菜单关闭时方向键保持光标默认行为。
+    if (menuOpen && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault()
+      const delta = event.key === 'ArrowDown' ? 1 : -1
+      setMentionIndex((activeMentionIndex + delta + mentionOptions.length) % mentionOptions.length)
+      return
+    }
+    // 菜单关闭时上下键翻阅发送历史：仅光标在首行/末行时接管，
+    // 多行文本中间的方向键仍是正常移动光标。
+    const caret = event.currentTarget.selectionStart ?? draft.length
+    if (event.key === 'ArrowUp' && !draft.slice(0, caret).includes('\n')) {
+      const history = readComposerHistory(channel.id)
+      if (!history.length) return
+      event.preventDefault()
+      if (historyIndex === null) historySavedDraft.current = draft
+      const next = historyIndex === null ? history.length - 1 : Math.max(0, historyIndex - 1)
+      recallHistory(history[next], next)
+      return
+    }
+    if (event.key === 'ArrowDown' && historyIndex !== null && !draft.slice(caret).includes('\n')) {
+      event.preventDefault()
+      const history = readComposerHistory(channel.id)
+      const next = historyIndex + 1
+      // 翻过最新一条：恢复进入翻阅前的在途草稿并退出翻阅。
+      if (next >= history.length) recallHistory(historySavedDraft.current, null)
+      else recallHistory(history[next], next)
+      return
+    }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
-      if (showAllSuggestion) insertMention('all')
-      else if (mentionQuery !== null && mentionSuggestions.length) insertMention(mentionSuggestions[0])
-      else void submit()
+      if (menuOpen) {
+        const option = mentionOptions[activeMentionIndex]
+        insertMention(option === 'all' ? 'all' : option.member)
+      } else void submit()
     }
     if (event.key === 'Escape') setMentionQuery(null)
   }
@@ -597,21 +693,27 @@ export default function Conversation({
             </div>
           )}
           {mentionQuery !== null && hasMentionSuggestions && (
-            <div className="mention-menu">
-              {showAllSuggestion && (
-                <button type="button" onClick={() => insertMention('all')}>
-                  <span className="avatar small">A</span>
-                  <span><strong>@all</strong><small>{t('All agents in this channel')}</small></span>
-                </button>
-              )}
-              {mentionSuggestions.map(({ kind, member }) => (
-                <button type="button" key={`${kind}:${member.id}`} onClick={() => insertMention(member)}>
-                  <span className="avatar small">{agentDisplayName(member).slice(0, 1).toUpperCase()}</span>
-                  <span><strong>@{agentDisplayName(member)}</strong><small>{kind === 'human'
-                    ? t('Human member')
-                    : `${runtimeLabel(member.runtime)} · ${t(agentPresence(member).label)}`}</small></span>
-                </button>
-              ))}
+            <div className="mention-menu" ref={mentionMenuRef}>
+              {mentionOptions.map((option, index) => {
+                const isAll = option === 'all'
+                const member = isAll ? null : option.member
+                const active = index === activeMentionIndex
+                return (
+                  <button type="button" key={isAll ? 'all' : `${option.kind}:${member.id}`}
+                    id={`mention-option-${index}`} className={active ? 'active' : ''}
+                    onMouseEnter={() => setMentionIndex(index)}
+                    onClick={() => insertMention(isAll ? 'all' : member)}>
+                    <span className="avatar small">{isAll ? 'A' : agentDisplayName(member).slice(0, 1).toUpperCase()}</span>
+                    {isAll ? (
+                      <span><strong>@all</strong><small>{t('All agents in this channel')}</small></span>
+                    ) : (
+                      <span><strong>@{agentDisplayName(member)}</strong><small>{option.kind === 'human'
+                        ? t('Human member')
+                        : `${runtimeLabel(member.runtime)} · ${t(agentPresence(member).label)}`}</small></span>
+                    )}
+                  </button>
+                )
+              })}
             </div>
           )}
           {attachmentError && <div className="attachment-error" role="alert">{attachmentError}</div>}
@@ -636,6 +738,8 @@ export default function Conversation({
             </div>
           )}
           <textarea ref={composerRef} value={draft} rows="3" aria-label={t('Message {name}', { name: conversationName })}
+            aria-autocomplete="list"
+            aria-activedescendant={mentionQuery !== null && hasMentionSuggestions ? `mention-option-${activeMentionIndex}` : undefined}
             placeholder={channel.kind === 'dm' ? t('Message @{name}…', { name: conversationName }) : t('Message the channel. Use @ to wake agents…')}
             onChange={(event) => updateDraft(event.target.value, event.target.selectionStart)}
             onKeyDown={onComposerKeyDown}
@@ -644,7 +748,9 @@ export default function Conversation({
             onPaste={handleComposerPaste}
             onClick={(event) => updateDraft(event.target.value, event.target.selectionStart, false)} />
           <div className="composer-bottom">
-            <span>{t('Enter to send · Shift + Enter for a new line')}</span>
+            <span>{mentionQuery !== null && hasMentionSuggestions
+              ? t('↑↓ to select · Enter to insert · Esc to close')
+              : t('Enter to send · Shift + Enter for a new line')}</span>
             <input ref={fileInputRef} type="file" multiple hidden data-testid="attachment-input"
               onChange={(event) => {
                 addFiles(event.target.files)

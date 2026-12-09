@@ -114,6 +114,8 @@ const baseSignals = [
 
 const qaBase = {
   id: 'qa', name: 'fin_qa', displayName: '测试工程师', runtime: 'codex', model: 'gpt-5-codex',
+  // 服务端看板行透出归属；与 /api/auth/me 的当前用户一致 → 可治理。
+  creatorId: 'human',
   computerId: 'local', computerName: 'local-computer', status: 'active', lifecycleState: 'running',
   lifecycleError: null, operationType: null, running: true,
   session: { startedAt: ago(41), elapsedMs: 41 * MINUTE, sessionId: 'session-qa' },
@@ -535,6 +537,21 @@ describe('agent run drawer', () => {
     expect(within(silent).getByText('已确认')).toBeInTheDocument()
     expect(backend.state.acked.has('silent')).toBe(true)
     expect(await screen.findByRole('button', { name: '2 项需介入' })).toBeInTheDocument()
+  })
+
+  it('shows a shared agent read-only: evidence visible, governance actions hidden', async () => {
+    const backend = createBackend()
+    backend.state.agent = { ...qaBase, creatorId: 'someone-else' }
+    const { user } = await renderWorkspace(backend)
+    await user.click(screen.getByRole('button', { name: '查看 测试工程师 的运行详情' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Agent 运行详情' })
+    expect(within(drawer).getByText('来自其他成员共享 · 仅查看')).toBeInTheDocument()
+    // 活动证据照常可见，治理动作与服务端 ownAgent 门控同口径隐藏。
+    expect(within(drawer).getByText('长时间未在频道回执')).toBeInTheDocument()
+    expect(within(drawer).getAllByText('只有创建者可以确认此信号。').length).toBe(3)
+    expect(within(drawer).queryByRole('button', { name: '知道了' })).not.toBeInTheDocument()
+    expect(within(drawer).queryByRole('button', { name: '静音此 Agent 30 分钟' })).not.toBeInTheDocument()
+    expect(drawer.querySelector('.activity-foot-actions')).not.toBeInTheDocument()
   })
 
   it('mutes an agent for thirty minutes and lifts the mute again', async () => {

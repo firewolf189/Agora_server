@@ -9,6 +9,8 @@ import DeviceApprovalsDialog from './DeviceApprovalsDialog.jsx'
 export default function UserMenu({ user, onLogout, onOpenSettings, onOpenOnboarding }) {
   const { language, setLanguage, t } = useI18n()
   const [open, setOpen] = useState(false)
+  // 语言二级菜单：点「语言」展开，选简体中文/English 后收起整个账号菜单。
+  const [languageOpen, setLanguageOpen] = useState(false)
   const [dialog, setDialog] = useState(null)
   const label = user?.displayName || user?.name || user?.username || ''
 
@@ -24,13 +26,13 @@ export default function UserMenu({ user, onLogout, onOpenSettings, onOpenOnboard
   return (
     <div className="user-menu">
       <button type="button" className="user-menu-trigger" aria-haspopup="menu" aria-expanded={open}
-        aria-label={t('Account menu')} onClick={() => setOpen((value) => !value)}>
+        aria-label={t('Account menu')} onClick={() => { setOpen((value) => !value); setLanguageOpen(false) }}>
         <span className="user-menu-avatar" aria-hidden="true">{label.slice(0, 1).toUpperCase()}</span>
         <span className="user-menu-name">{label}</span>
       </button>
       {open && (
         <>
-          <div className="user-menu-backdrop" onClick={() => setOpen(false)} />
+          <div className="user-menu-backdrop" onClick={() => { setOpen(false); setLanguageOpen(false) }} />
           <div className="user-menu-dropdown" role="menu" aria-label={t('Account menu')}>
             <div className="user-menu-head">
               <strong>{label}</strong>
@@ -43,11 +45,24 @@ export default function UserMenu({ user, onLogout, onOpenSettings, onOpenOnboard
             <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog('devices') }}>{t('Device approvals')}</button>
             <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog('password') }}>{t('Change password')}</button>
             <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog('data') }}>{t('Account and data')}</button>
-            {/* 窄屏顶栏放不下独立语言下拉，语言切换收进账号菜单（CSS 控制显隐）。 */}
+            {/* 语言二级菜单（设备授权下方）：展开选简体中文/English，选中即收起。 */}
             <button type="button" role="menuitem" className="user-menu-language"
-              onClick={() => setLanguage(language === 'zh-CN' ? 'en' : 'zh-CN')}>
-              {language === 'zh-CN' ? t('Switch to English') : t('Switch to Simplified Chinese')}
+              aria-haspopup="menu" aria-expanded={languageOpen}
+              onClick={() => setLanguageOpen((value) => !value)}>
+              {t('Language')}
+              <span className="user-menu-language-arrow" aria-hidden="true">{languageOpen ? '▾' : '▸'}</span>
             </button>
+            {languageOpen && (
+              <div className="user-menu-language-sub" role="menu" aria-label={t('Language')}>
+                {[['zh-CN', t('Simplified Chinese')], ['en', t('English')]].map(([code, text]) => (
+                  <button key={code} type="button" role="menuitemradio" aria-checked={language === code}
+                    onClick={() => { setLanguage(code); setLanguageOpen(false); setOpen(false) }}>
+                    <span className="user-menu-language-check" aria-hidden="true">{language === code ? '✓' : ''}</span>
+                    {text}
+                  </button>
+                ))}
+              </div>
+            )}
             <button type="button" role="menuitem" className="user-menu-signout" onClick={signOut}>{t('Sign out')}</button>
           </div>
         </>
