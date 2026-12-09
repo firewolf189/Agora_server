@@ -256,6 +256,7 @@ export default function Conversation({
   const [mentionState, setMentionState] = useState({ channelId: null, query: null })
   const [locatedId, setLocatedId] = useState(null)
   const fileInputRef = useRef(null)
+  const composingRef = useRef(false)
   const localIdSeq = useRef(0)
   const [pendingByChannel, setPendingByChannel] = useState({})
   const [attachmentError, setAttachmentError] = useState('')
@@ -515,6 +516,9 @@ export default function Conversation({
   }
 
   function onComposerKeyDown(event) {
+    // 输入法组词时回车用于选词：Safari 会在 compositionend 之后才派发 keydown，
+    // 此时 isComposing 已是 false，只能靠 keyCode 229 识别。
+    if (composingRef.current || event.nativeEvent?.isComposing || event.nativeEvent?.keyCode === 229) return
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
       if (showAllSuggestion) insertMention('all')
@@ -635,6 +639,8 @@ export default function Conversation({
             placeholder={channel.kind === 'dm' ? t('Message @{name}…', { name: conversationName }) : t('Message the channel. Use @ to wake agents…')}
             onChange={(event) => updateDraft(event.target.value, event.target.selectionStart)}
             onKeyDown={onComposerKeyDown}
+            onCompositionStart={() => { composingRef.current = true }}
+            onCompositionEnd={() => { composingRef.current = false }}
             onPaste={handleComposerPaste}
             onClick={(event) => updateDraft(event.target.value, event.target.selectionStart, false)} />
           <div className="composer-bottom">
