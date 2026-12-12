@@ -8,7 +8,7 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
-dist
+# dist 不忽略：web/dist 是入库产物（Aone 编译机跑不了 node≥18/vite，前端产物本地构建后提交）
 dist-ssr
 *.local
 

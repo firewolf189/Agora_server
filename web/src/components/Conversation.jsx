@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { agentDisplayName, agentPresence } from '../presence.js'
 import { runtimeLabel } from '../runtimes.js'
 import { useI18n } from '../i18n.jsx'
 import { api } from '../api.js'
 import MarkdownContent from './MarkdownContent.jsx'
 import AttachmentList from './AttachmentList.jsx'
+import Avatar from './Avatar.jsx'
+import { agentAvatarSrc, DEFAULT_AGENT_AVATAR_URL } from '../avatars.js'
 import TaskBadge from './TaskBadge.jsx'
 import { agentMentionTone } from '../mentions.js'
 import { copyText as copyToClipboard } from '../clipboard.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
 
-const QUICK_MENTIONS_KEY = 'agora-quick-mentions-expanded'
 const COMPOSER_HISTORY_KEY = 'agora-composer-history'
 const MAX_COMPOSER_HISTORY = 50
 
@@ -146,10 +147,13 @@ function Message({ message, fanout, agents = [], humans = [], currentUser, onOpe
     <article className={`message ${message.senderType} ${isCurrentUser ? 'current-user' : ''} ${root ? 'root-message' : ''} ${located ? 'located' : ''}`}
       data-message-id={message.id}>
       {message.senderType === 'agent' && onOpenAgent ? (
-        <button type="button" className="avatar avatar-link" onClick={() => onOpenAgent(message.senderId)}
-          title={t('View agent details')} aria-label={t('View agent details')}>{message.senderName.slice(0, 1).toUpperCase()}</button>
+        <Avatar as="button" type="button" className="avatar avatar-link" onClick={() => onOpenAgent(message.senderId)}
+          src={message.senderAvatarUrl || DEFAULT_AGENT_AVATAR_URL} name={message.senderName}
+          title={t('View agent details')} aria-label={t('View agent details')} />
       ) : (
-        <div className="avatar">{message.senderName.slice(0, 1).toUpperCase()}</div>
+        <Avatar className="avatar" name={message.senderName} src={message.senderAvatarUrl
+          || (isCurrentUser ? currentUser?.avatarUrl : null)
+          || (message.senderType === 'agent' ? DEFAULT_AGENT_AVATAR_URL : null)} />
       )}
       <div className="message-body">
         <div className="message-meta">
@@ -205,7 +209,7 @@ function Message({ message, fanout, agents = [], humans = [], currentUser, onOpe
             <span>{t('No confident single recipient. Choose an agent:')}</span>
             {candidates.map((agent) => <button type="button" key={agent.id} disabled={selectionBusy}
               className={`mention-chip mention-agent ${agentMentionTone(agent)}`}
-              onClick={() => selectRecipient(agent.id)}>@{agentDisplayName(agent)}</button>)}
+              onClick={() => selectRecipient(agent.id)}><Avatar as="span" className="avatar tiny" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />{agentDisplayName(agent)}</button>)}
             {isMobile && <button type="button" className="route-selection-toggle" onClick={() => setSelectionOpen(false)}
               aria-label={t('Collapse agent selection')}>▴</button>}
           </div>
@@ -265,16 +269,31 @@ export default function Conversation({
 }) {
   const { language, t } = useI18n()
   const isMobile = useIsMobile()
-  // 手机端快捷唤醒行默认折叠成一个小按钮，展开选择本地记忆；PC 恒展开。
-  const [mentionsExpanded, setMentionsExpanded] = useState(() => localStorage.getItem(QUICK_MENTIONS_KEY) === '1')
-  useEffect(() => {
-    if (isMobile && draft.includes('@')) setMentionsExpanded(true)
-  }, [isMobile, draft])
-  function setQuickMentions(expanded) {
-    setMentionsExpanded(expanded)
-    localStorage.setItem(QUICK_MENTIONS_KEY, expanded ? '1' : '0')
-  }
   const composerRef = useRef(null)
+  const channelId = channel?.id
+  useLayoutEffect(() => {
+    const input = composerRef.current
+    if (!isMobile || !input || globalThis.CSS?.supports?.('field-sizing: content')) return
+    // 旧版浏览器用实际折行高度兜底；在测量前清掉上次的高度，删字时也能收回。
+    function fit() {
+      input.style.setProperty('--composer-text-height', '0px')
+      input.style.setProperty('--composer-text-height', `${input.scrollHeight}px`)
+    }
+    fit()
+    let width = input.clientWidth
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+      if (width === input.clientWidth) return
+      width = input.clientWidth
+      fit()
+    }) : null
+    observer?.observe(input)
+    if (!observer) window.addEventListener('resize', fit)
+    return () => {
+      observer?.disconnect()
+      if (!observer) window.removeEventListener('resize', fit)
+      input.style.removeProperty('--composer-text-height')
+    }
+  }, [isMobile, channelId, draft])
   const scrollRef = useRef(null)
   // 外部传入时与 useConversation 共享同一 ref：窗口截断要知道用户是否在底部。
   const localStickToBottom = useRef(true)
@@ -283,6 +302,8 @@ export default function Conversation({
   const previousHeight = useRef(null)
   const [mentionState, setMentionState] = useState({ channelId: null, query: null })
   const [locatedId, setLocatedId] = useState(null)
+  // 进入会话时由未读跳转设置：在首条未读前渲染「以下为新消息」分界线。
+  const [unreadMarkerSeq, setUnreadMarkerSeq] = useState(null)
   const fileInputRef = useRef(null)
   const composingRef = useRef(false)
   const localIdSeq = useRef(0)
@@ -295,7 +316,7 @@ export default function Conversation({
   const mentionQuery = mentionState.channelId === channel?.id ? mentionState.query : null
   const {
     messages, rootMessage, hasOlder, loading, loadingOlder, sending, error, errorCode,
-    fanoutByMessage, clearError, loadOlder, locateMessage, sendMessage, resetIdempotencyKey, updateRoute,
+    fanoutByMessage, clearError, loadOlder, locateMessage, locateSeq, markRead, sendMessage, resetIdempotencyKey, updateRoute,
   } = conversation
   const canBroadcast = channel?.kind !== 'dm'
   // 自己被群主禁言：可读不可发言，输入框上方常驻提示并禁用发送（服务端同样拦截）。
@@ -336,10 +357,17 @@ export default function Conversation({
   const historySavedDraft = useRef('')
   const historyIndex = historyState.channelId === channel?.id ? historyState.index : null
   const activeMentionIndex = mentionOptions.length ? Math.min(mentionIndex, mentionOptions.length - 1) : 0
-  // 高亮项随键盘滚动进可视区（候选多时菜单内部可滚动）。
+  // 只滚候选菜单，不让 scrollIntoView 推动 iOS 的整页可视区。
   useEffect(() => {
     if (mentionQuery === null) return
-    mentionMenuRef.current?.querySelector('button.active')?.scrollIntoView?.({ block: 'nearest' })
+    const menu = mentionMenuRef.current
+    const option = menu?.querySelector('button.active')
+    if (!option) return
+    const row = option.getBoundingClientRect()
+    const top = menu.getBoundingClientRect().top + menu.clientTop
+    const bottom = top + menu.clientHeight
+    if (row.top < top) menu.scrollTop += row.top - top
+    else if (row.bottom > bottom) menu.scrollTop += row.bottom - bottom
   }, [activeMentionIndex, mentionQuery])
   const humanDirectory = useMemo(() => {
     const directory = []
@@ -357,6 +385,14 @@ export default function Conversation({
     return directory
   }, [currentUser, humans, rootMessage, messages])
 
+  // 只有真正停留在底部时才推进已读游标：向上翻阅历史不应吞掉新消息。
+  function markReadAtBottom(element = scrollRef.current) {
+    if (!element || loading || !stickToBottom.current || document.visibilityState === 'hidden') return
+    if (element.scrollHeight - element.scrollTop - element.clientHeight >= 48) return
+    const lastSeq = messages.at(-1)?.seq
+    if (lastSeq) markRead?.(lastSeq)
+  }
+
   useEffect(() => {
     const element = scrollRef.current
     if (!element || loading || !channel) return
@@ -372,12 +408,37 @@ export default function Conversation({
         element.scrollTop = element.scrollHeight
       }
       scrollPositions.current.set(channel.id, element.scrollTop)
+      markReadAtBottom(element)
     })
     return () => cancelAnimationFrame(frame)
   }, [channel, loading, messages.length, scrollPositions])
 
+  // 键盘和输入框高度变化只压缩消息区；原本贴底才跟随，翻看历史时不搬动位置。
+  useLayoutEffect(() => {
+    const element = scrollRef.current
+    if (!isMobile || !channelId || !element || loading || typeof ResizeObserver !== 'function') return undefined
+    let height = element.clientHeight
+    const observer = new ResizeObserver(() => {
+      const nextHeight = element.clientHeight
+      if (nextHeight === height) return
+      height = nextHeight
+      if (height > 0 && stickToBottom.current && previousChannel.current === channelId && previousHeight.current === null) {
+        element.scrollTop = element.scrollHeight
+      }
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [isMobile, channelId, loading, stickToBottom])
+
+  // 切换会话后旧会话的未读分界线不再适用。
+  useEffect(() => {
+    setUnreadMarkerSeq(null)
+  }, [channel?.id])
+
   // Jumping to a file's original message must win over the stick-to-bottom
   // behaviour, so the flag is cleared before any window is loaded.
+  // locate 带 messageId 时定位该消息；只有 seq 时（进入会话跳首条未读）
+  // 定位窗口内第一条 seq >= 目标的消息，并保留「以下为新消息」分界线。
   useEffect(() => {
     if (!locate || locate.channelId !== channel?.id) return
     // Wait for the initial history load, which replaces the message list and
@@ -386,11 +447,26 @@ export default function Conversation({
     if (locateNonce.current === locate.nonce) return
     locateNonce.current = locate.nonce
     stickToBottom.current = false
-    setLocatedId(locate.messageId)
-    if (!messages.some((message) => message.id === locate.messageId)) {
-      locateMessage(locate.messageId, locate.seq).catch(() => {})
+    const targetSeq = Number(locate.seq) || 0
+    if (!locate.messageId) setUnreadMarkerSeq(targetSeq || null)
+    const rendered = locate.messageId
+      ? messages.find((message) => message.id === locate.messageId)
+      : messages.find((message) => Number(message.seq) === targetSeq)
+    if (rendered) {
+      setLocatedId(rendered.id)
+      return
     }
-  }, [locate, channel?.id, messages, locateMessage, loading])
+    if (locate.messageId) {
+      setLocatedId(locate.messageId)
+      locateMessage(locate.messageId, locate.seq).catch(() => {})
+      return
+    }
+    locateSeq(locate.seq)
+      .then((id) => {
+        if (id && locateNonce.current === locate.nonce) setLocatedId(id)
+      })
+      .catch(() => {})
+  }, [locate, channel?.id, messages, locateMessage, locateSeq, loading])
 
   useEffect(() => {
     if (!locatedId) return undefined
@@ -465,9 +541,10 @@ export default function Conversation({
       : [...retained, { id: target.id, name }])
     setMentionQuery(null)
     requestAnimationFrame(() => {
-      input?.focus()
+      if (!input || input !== composerRef.current) return
+      input.focus({ preventScroll: true })
       // 落光标前用户已继续输入时不再搬移光标，防快速打字被回拉插错位置。
-      if (input && input.value === nextContent) input.setSelectionRange(nextBefore.length, nextBefore.length)
+      if (input.value === nextContent) input.setSelectionRange(nextBefore.length, nextBefore.length)
     })
   }
 
@@ -570,7 +647,7 @@ export default function Conversation({
       setMentionQuery(null)
       stickToBottom.current = true
       onSent?.(result)
-      composerRef.current?.focus()
+      composerRef.current?.focus({ preventScroll: true })
     } catch (reason) {
       // The hook retains the draft's idempotency key and displays the error.
       if (reason?.code === 'attachment_not_available') {
@@ -615,6 +692,7 @@ export default function Conversation({
       return
     }
     if (event.key === 'Enter' && !event.shiftKey) {
+      if (isMobile && !menuOpen) return
       event.preventDefault()
       if (menuOpen) {
         const option = mentionOptions[activeMentionIndex]
@@ -651,41 +729,36 @@ export default function Conversation({
           const element = event.currentTarget
           scrollPositions.current.set(channel.id, element.scrollTop)
           stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48
+          markReadAtBottom(element)
         }}>
         {hasOlder && <button className="load-older" onClick={handleLoadOlder} disabled={loadingOlder}>
           {loadingOlder ? t('Loading…') : t('Load older messages')}
         </button>}
         {rootMessage && <Message message={rootMessage} agents={agents} humans={humanDirectory}
-          currentUser={currentUser} root t={t} language={language} located={locatedId === rootMessage.id} onOpenAgent={onOpenAgent} />}
+          currentUser={currentUser} root
+          t={t} language={language} located={locatedId === rootMessage.id} onOpenAgent={onOpenAgent} />}
         {loading && <div className="empty-state">{t('Loading conversation…')}</div>}
         {!loading && !messages.length && !rootMessage && (
           <div className="empty-state"><strong>{t('No messages yet')}</strong><span>{t('Start the conversation below.')}</span></div>
         )}
         {messages.map((message) => (
-          <Message key={message.id} message={message} fanout={fanoutByMessage[message.id]} agents={agents}
-            humans={humanDirectory} currentUser={currentUser} onOpenThread={onOpenThread}
-            onConvertTask={onConvertTask} onOpenTask={onOpenTask}
-            onRouteUpdate={updateRoute} t={t} language={language} located={locatedId === message.id} onOpenAgent={onOpenAgent} />
+          <Fragment key={message.id}>
+            {Number(message.seq) === unreadMarkerSeq && <div className="unread-divider">{t('New messages below')}</div>}
+            <Message message={message} fanout={fanoutByMessage[message.id]} agents={agents}
+              humans={humanDirectory} currentUser={currentUser} onOpenThread={onOpenThread}
+              onConvertTask={onConvertTask} onOpenTask={onOpenTask}
+              onRouteUpdate={updateRoute} t={t} language={language} located={locatedId === message.id} onOpenAgent={onOpenAgent} />
+          </Fragment>
         ))}
       </section>
 
       <footer className="composer-area">
-        <div className={`quick-mentions ${isMobile && !mentionsExpanded ? 'collapsed' : ''}`}>
-          {isMobile && !mentionsExpanded ? (
-            <button type="button" className="quick-mentions-toggle" onClick={() => setQuickMentions(true)}>
-              @ {t('Wake agents')} ▾
-            </button>
-          ) : (
-            <>
-              <span>{t('Wake agents')}</span>
-              {canBroadcast && <button type="button" className="mention-chip mention-all" title={t('Wake every agent in this channel')} onClick={() => insertMention('all')}>@all</button>}
-              {agents.map((agent) => <button type="button" key={agent.id} className={`mention-chip mention-agent ${agentMentionTone(agent)}`}
-                onClick={() => insertMention(agent)}>@{agentDisplayName(agent)}</button>)}
-              {isMobile && <button type="button" className="quick-mentions-toggle" onClick={() => setQuickMentions(false)}
-                aria-label={t('Collapse wake agents')}>▴</button>}
-            </>
-          )}
-        </div>
+        {!isMobile && <div className="quick-mentions">
+          <span>{t('Wake agents')}</span>
+          {canBroadcast && <button type="button" className="mention-chip mention-all" title={t('Wake every agent in this channel')} onClick={() => insertMention('all')}>@all</button>}
+          {agents.map((agent) => <button type="button" key={agent.id} className={`mention-chip mention-agent ${agentMentionTone(agent)}`}
+            onClick={() => insertMention(agent)}><Avatar as="span" className="avatar tiny" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />{agentDisplayName(agent)}</button>)}
+        </div>}
         <form className="composer" onSubmit={(event) => { event.preventDefault(); void submit() }}>
           {selfMuted && (
             <div className="composer-muted-note" role="status">
@@ -703,7 +776,9 @@ export default function Conversation({
                     id={`mention-option-${index}`} className={active ? 'active' : ''}
                     onMouseEnter={() => setMentionIndex(index)}
                     onClick={() => insertMention(isAll ? 'all' : member)}>
-                    <span className="avatar small">{isAll ? 'A' : agentDisplayName(member).slice(0, 1).toUpperCase()}</span>
+                    {isAll ? <span className="avatar small">A</span>
+                      : <Avatar as="span" className="avatar small" name={agentDisplayName(member)}
+                        src={member.avatarUrl || (option.kind === 'human' ? null : DEFAULT_AGENT_AVATAR_URL)} />}
                     {isAll ? (
                       <span><strong>@all</strong><small>{t('All agents in this channel')}</small></span>
                     ) : (
@@ -737,34 +812,46 @@ export default function Conversation({
               ))}
             </div>
           )}
-          <textarea ref={composerRef} value={draft} rows="3" aria-label={t('Message {name}', { name: conversationName })}
-            aria-autocomplete="list"
-            aria-activedescendant={mentionQuery !== null && hasMentionSuggestions ? `mention-option-${activeMentionIndex}` : undefined}
-            placeholder={channel.kind === 'dm' ? t('Message @{name}…', { name: conversationName }) : t('Message the channel. Use @ to wake agents…')}
-            onChange={(event) => updateDraft(event.target.value, event.target.selectionStart)}
-            onKeyDown={onComposerKeyDown}
-            onCompositionStart={() => { composingRef.current = true }}
-            onCompositionEnd={() => { composingRef.current = false }}
-            onPaste={handleComposerPaste}
-            onClick={(event) => updateDraft(event.target.value, event.target.selectionStart, false)} />
-          <div className="composer-bottom">
-            <span>{mentionQuery !== null && hasMentionSuggestions
-              ? t('↑↓ to select · Enter to insert · Esc to close')
-              : t('Enter to send · Shift + Enter for a new line')}</span>
-            <input ref={fileInputRef} type="file" multiple hidden data-testid="attachment-input"
-              onChange={(event) => {
-                addFiles(event.target.files)
-                event.target.value = ''
-              }} />
-            <button className="attach-button" type="button" onClick={() => fileInputRef.current?.click()}
-              disabled={pending.length >= MAX_PENDING_ATTACHMENTS}
-              aria-label={t('Attach files')}>
-              📎 {t('Attach files')}
-            </button>
-            <button className="send-button" type="submit"
-              disabled={selfMuted || (!draft.trim() && !readyAttachments.length) || sending || uploadingCount > 0}>
-              {sending ? t('Sending…') : t('Send message')}
-            </button>
+          <div className="composer-editor">
+            <textarea ref={composerRef} value={draft} rows={isMobile ? 1 : 3}
+              aria-label={t('Message {name}', { name: conversationName })}
+              aria-autocomplete="list"
+              aria-activedescendant={mentionQuery !== null && hasMentionSuggestions ? `mention-option-${activeMentionIndex}` : undefined}
+              placeholder={isMobile ? t('Type a message…') : channel.kind === 'dm'
+                ? t('Message @{name}…', { name: conversationName }) : t('Message the channel. Use @ to wake agents…')}
+              onChange={(event) => updateDraft(event.target.value, event.target.selectionStart)}
+              onKeyDown={onComposerKeyDown}
+              onCompositionStart={() => { composingRef.current = true }}
+              onCompositionEnd={() => { composingRef.current = false }}
+              onPaste={handleComposerPaste}
+              onClick={(event) => updateDraft(event.target.value, event.target.selectionStart, false)} />
+            <div className="composer-bottom">
+              {!isMobile && <span>{mentionQuery !== null && hasMentionSuggestions
+                ? t('↑↓ to select · Enter to insert · Esc to close')
+                : t('Enter to send · Shift + Enter for a new line')}</span>}
+              <input ref={fileInputRef} type="file" multiple hidden data-testid="attachment-input"
+                onChange={(event) => {
+                  addFiles(event.target.files)
+                  event.target.value = ''
+                }} />
+              <button className="attach-button" type="button" onClick={() => fileInputRef.current?.click()}
+                disabled={pending.length >= MAX_PENDING_ATTACHMENTS}
+                aria-label={t('Attach files')}>
+                {isMobile ? (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                ) : <>📎 {t('Attach files')}</>}
+              </button>
+              <button className="send-button" type="submit" aria-label={sending ? t('Sending…') : t('Send message')}
+                disabled={selfMuted || (!draft.trim() && !readyAttachments.length) || sending || uploadingCount > 0}>
+                {isMobile ? (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 19V5m-6 6 6-6 6 6" />
+                  </svg>
+                ) : (sending ? t('Sending…') : t('Send message'))}
+              </button>
+            </div>
           </div>
         </form>
       </footer>

@@ -31,6 +31,7 @@ const AGENT_STEPS = [
 
 function anchor(key) {
   return document.querySelector(`[data-tour="${key}"]`)
+    || (key === 'agents' || key === 'machines' ? document.querySelector('[data-tour="resources"]') : null)
 }
 
 // 每一步的自动推进判定（300ms 轮询评估）；点击/下拉步另挂锚点事件监听，
@@ -68,6 +69,9 @@ export default function OnboardingTour({ computers, agents, currentUser, activeV
   const dismissKey = currentUser ? `agora-onboarding-tour-v4-dismissed:${currentUser.id}` : null
   const [dismissed, setDismissed] = useState(() => (dismissKey ? readDismissed(dismissKey) : false))
   const [stepIndex, setStepIndex] = useState(0)
+  // 菜单主动重开时强制走完整引导：机器/Agent 齐备的账号 steps 会收缩为空，
+  // 若仍按自动弹出的门控走，点「新手引导」将没有任何反应。
+  const [forced, setForced] = useState(false)
   const [rect, setRect] = useState(null)
   const advanceRef = useRef(() => {})
   const lastSignal = useRef(restartSignal)
@@ -76,7 +80,9 @@ export default function OnboardingTour({ computers, agents, currentUser, activeV
   const ownMachine = Boolean(currentUser) && computers.some((computer) => computer.ownerId === currentUser.id
     && computer.attached && !computer.serverManaged)
   const hasAgent = agents.length > 0
-  const steps = [...(ownMachine ? [] : MACHINE_STEPS), ...(hasAgent ? [] : AGENT_STEPS)]
+  const steps = forced
+    ? [...MACHINE_STEPS, ...AGENT_STEPS]
+    : [...(ownMachine ? [] : MACHINE_STEPS), ...(hasAgent ? [] : AGENT_STEPS)]
   const index = Math.min(stepIndex, steps.length - 1)
   const step = steps[index] || null
   const visible = Boolean(currentUser && !dismissed && step)
@@ -85,6 +91,7 @@ export default function OnboardingTour({ computers, agents, currentUser, activeV
   function finish() {
     try { localStorage.setItem(dismissKey, '1') } catch { /* 存储不可用时仅本次隐藏 */ }
     setDismissed(true)
+    setForced(false)
   }
   function advance() {
     if (index >= steps.length - 1) finish()
@@ -92,12 +99,13 @@ export default function OnboardingTour({ computers, agents, currentUser, activeV
   }
   advanceRef.current = advance
 
-  // 用户菜单「新手引导」入口：信号变化时清掉关闭记忆并从头开始。
+  // 用户菜单「新手引导」入口：信号变化时清掉关闭记忆并强制从头走完整引导。
   useEffect(() => {
     if (restartSignal === lastSignal.current) return
     lastSignal.current = restartSignal
     try { localStorage.removeItem(dismissKey) } catch { /* 存储不可用时忽略 */ }
     setDismissed(false)
+    setForced(true)
     setStepIndex(0)
   }, [restartSignal, dismissKey])
 

@@ -114,7 +114,7 @@ describe('composer input history navigation', () => {
     await user.type(composerOf(), '@')
     await user.type(composerOf(), '{ArrowUp}')
     // 菜单打开：上键环绕到最后一个候选，而不是召回历史。
-    expect(activeOption()).toHaveTextContent('@Planner')
+    expect(activeOption()).toHaveTextContent('Planner')
     expect(composerOf()).toHaveValue('@')
   })
 

@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import './App.css'
 import { api } from './api.js'
 import { UNAUTHORIZED_EVENT } from './authToken.js'
 import AdminSettingsView from './components/AdminSettingsView.jsx'
 import AgentsView from './components/AgentsView.jsx'
 import AgentActivityDrawer from './components/AgentActivityDrawer.jsx'
-import AgentActivityStrip from './components/AgentActivityStrip.jsx'
+import AgentActivityStrip, { MobileActivitySummary, MobileActivitySheet } from './components/AgentActivityStrip.jsx'
+import { useIsMobile } from './hooks/useIsMobile.js'
+import { agentPresence } from './presence.js'
+import { isHostedMachine } from './machines.js'
 import AuthView from './components/AuthView.jsx'
 import ChatView from './components/ChatView.jsx'
 import DeviceApprovalsDialog from './components/DeviceApprovalsDialog.jsx'
@@ -17,6 +20,8 @@ import OnboardingView from './components/OnboardingView.jsx'
 import OnboardingTour from './components/OnboardingTour.jsx'
 import RemindersView from './components/RemindersView.jsx'
 import UserMenu from './components/UserMenu.jsx'
+import UnreadMentionsMenu from './components/UnreadMentionsMenu.jsx'
+import { useUnread } from './hooks/useUnread.js'
 import { useActivityBoard } from './hooks/useActivityBoard.js'
 import { I18nProvider, useI18n } from './i18n.jsx'
 
@@ -78,7 +83,114 @@ function AuthGate() {
   return <Workspace currentUser={state.user} freshSignup={state.freshSignup} onLogout={() => setState({ status: 'login', user: null })} />
 }
 
+function MobileCreateMenu({ onCreateChannel, onCreateMachine, onCreateAgent }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const root = useRef(null)
+  const trigger = useRef(null)
+  useEffect(() => {
+    if (!open) return undefined
+    function dismiss(event) { if (!root.current?.contains(event.target)) setOpen(false) }
+    function escape(event) {
+      if (event.key !== 'Escape') return
+      setOpen(false)
+      trigger.current?.focus()
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [open])
+  return <div className="mobile-create" ref={root}>
+    <button type="button" ref={trigger} className="mobile-create-trigger" aria-label={t('Create new')}
+      aria-expanded={open} aria-controls={open ? 'mobile-create-actions' : undefined} onClick={() => setOpen(!open)}>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+    </button>
+    {open && <div className="mobile-create-actions" id="mobile-create-actions">
+      {[[t('New group chat'), onCreateChannel], [t('Add agent'), onCreateAgent], [t('Add machine'), onCreateMachine]].map(([label, action]) => (
+        <button type="button" key={label} onClick={() => { setOpen(false); action() }}>{label}</button>
+      ))}
+    </div>}
+  </div>
+}
+
+function useMobileChatViewport(enabled) {
+  const shellRef = useRef(null)
+  useLayoutEffect(() => {
+    const shell = shellRef.current
+    const viewport = window.visualViewport
+    if (!enabled || !shell || !viewport) return undefined
+
+    let frame = 0
+    let settleTimer = 0
+    let width = 0
+    let restingHeight = 0
+    let keyboardOpen = false
+    function clearGeometry() {
+      shell.style.removeProperty('--chat-viewport-height')
+      shell.style.removeProperty('--chat-viewport-top')
+      shell.removeAttribute('data-chat-keyboard')
+    }
+    function measure() {
+      frame = 0
+      // 捏合缩放时让浏览器自行平移，不把缩放造成的高度变化当成软键盘。
+      if (Math.abs(viewport.scale - 1) > 0.02 || viewport.height <= 0) {
+        clearGeometry()
+        return
+      }
+      const layout = document.documentElement
+      const height = Math.floor(viewport.height)
+      if (width !== layout.clientWidth) {
+        width = layout.clientWidth
+        restingHeight = height
+        keyboardOpen = false
+      }
+      const focused = document.activeElement
+      const editing = Boolean(focused?.matches('textarea, input, [contenteditable="true"]') && shell.contains(focused))
+      // 高度始终跟随真实可视区；阈值只用于区分键盘与地址栏，决定是否预留底部安全区。
+      keyboardOpen = (editing || keyboardOpen) && Math.max(restingHeight, layout.clientHeight) - height > 120
+      if (!editing && !keyboardOpen) restingHeight = height
+      else restingHeight = Math.max(restingHeight, height)
+      shell.style.setProperty('--chat-viewport-height', `${height}px`)
+      // 壳是 fixed，使用相对布局视口的 offsetTop，不叠加文档滚动量。
+      shell.style.setProperty('--chat-viewport-top', `${Math.max(0, viewport.offsetTop)}px`)
+      shell.toggleAttribute('data-chat-keyboard', keyboardOpen)
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(measure)
+    }
+    function onFocusChange() {
+      schedule()
+      clearTimeout(settleTimer)
+      // iOS 焦点事件常早于键盘动画；动画结束后再补读一次。
+      settleTimer = setTimeout(schedule, 350)
+    }
+    measure()
+    viewport.addEventListener('resize', schedule)
+    viewport.addEventListener('scroll', schedule)
+    window.addEventListener('resize', schedule)
+    window.addEventListener('scroll', schedule, { passive: true })
+    shell.addEventListener('focusin', onFocusChange)
+    shell.addEventListener('focusout', onFocusChange)
+    return () => {
+      viewport.removeEventListener('resize', schedule)
+      viewport.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+      window.removeEventListener('scroll', schedule)
+      shell.removeEventListener('focusin', onFocusChange)
+      shell.removeEventListener('focusout', onFocusChange)
+      cancelAnimationFrame(frame)
+      clearTimeout(settleTimer)
+      clearGeometry()
+    }
+  }, [enabled])
+  return shellRef
+}
+
 function Workspace({ currentUser, freshSignup, onLogout }) {
+  const isMobile = useIsMobile()
   const { language, t } = useI18n()
   // 主题偏好本地持久化；applyTheme 同步 <html data-theme> 与存储。
   const [theme, setTheme] = useState(loadTheme)
@@ -93,6 +205,8 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
   // 手机端聊天页开关：false=会话列表首页，true=聊天页（隐藏底部导航）。
   // PC 端不消费该状态，展示不受影响。
   const [mobileChatOpen, setMobileChatOpen] = useState(false)
+  const chatOpen = activeView === 'chat' && mobileChatOpen
+  const shellRef = useMobileChatViewport(isMobile && chatOpen)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   // 轮询连续失败说明浏览器到服务端的网络路径挂起（服务端可能完全正常），
@@ -108,6 +222,14 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
   const [deviceCode, setDeviceCode] = useState(INITIAL_DEVICE_CODE)
   const channelRequest = useRef(0)
   const activity = useActivityBoard()
+  const unread = useUnread()
+  const [openMention, setOpenMention] = useState(null)
+  const mentionNonce = useRef(0)
+  function goToMention(item) {
+    setActiveView('chat')
+    setMobileChatOpen(true)
+    setOpenMention({ ...item, nonce: ++mentionNonce.current })
+  }
   // 被“删除”的私聊按用户本地隐藏；新消息到达（messageCount 变化）或再次发起会话时恢复。
   const hiddenDmsKey = `agora-hidden-dms:${currentUser.id}`
   const [hiddenDms, setHiddenDms] = useState(() => {
@@ -301,36 +423,61 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
   }, [activity, loadResources])
 
   const activitySummary = activity.agents.find((agent) => agent.id === activityAgentId) || null
+  const [activitySheet, setActivitySheet] = useState(false)
+  const closeActivitySheet = () => setActivitySheet(false)
+  useEffect(() => { setActivitySheet(false) }, [activeView, isMobile, mobileChatOpen])
+  const resourceView = activeView === 'agents' || activeView === 'machines'
+  const visibleComputers = computers.filter((computer) => !isHostedMachine(computer))
+  const resourceHeader = isMobile && resourceView ? (
+    <header className="mobile-resource-header">
+      <h1>{t('Resources')}</h1>
+      <div className="mobile-resource-tabs" role="group" aria-label={t('Resources')}>
+        {[
+          ['agents', 'Agents', agents.length, agents.filter((agent) => agentPresence(agent).tone === 'active').length],
+          ['machines', 'Machines', visibleComputers.length, visibleComputers.filter((computer) => computer.online ?? computer.status === 'online').length]
+        ].map(([view, label, total, online]) => (
+          <button key={view} type="button" data-tour={view} aria-pressed={activeView === view} onClick={() => setActiveView(view)}>
+            <span><strong>{t(label)}</strong><b>{total}</b></span>
+            <small><i className={`status-dot ${online ? 'active' : 'offline'}`} aria-hidden="true" />{t('Online')} {online}</small>
+          </button>
+        ))}
+      </div>
+      <div className="mobile-resource-add">
+        <button type="button" data-tour="agent-add" className="secondary-action" onClick={startCreateAgent}>＋ {t('Add agent')}</button>
+        <button type="button" data-tour="machine-add" className="secondary-action" onClick={startCreateMachine}>＋ {t('Add machine')}</button>
+      </div>
+      {activity.available && <MobileActivitySummary counts={activity.counts} onOpen={() => setActivitySheet(true)} />}
+    </header>
+  ) : null
 
   return (
-    <div className={mobileChatOpen ? 'app-shell mobile-chat-open' : 'app-shell'}>
+    <div ref={shellRef} className={chatOpen ? 'app-shell mobile-chat-open' : 'app-shell'}>
       <header className="app-topbar">
         <div className="brand"><img className="brand-mark" src={`${import.meta.env.BASE_URL}agora-mark.png`} alt="" /><div><strong>Agora</strong><span>{t('Manage your agents')}</span></div></div>
         <nav className="view-nav" aria-label={t('Workspace views')}>
           <button type="button" className={activeView === 'chat' ? 'selected' : ''} onClick={() => { setActiveView('chat'); setMobileChatOpen(false) }}>{t('Chat')}</button>
           <button type="button" className={activeView === 'reminders' ? 'selected' : ''} onClick={() => setActiveView('reminders')}>{t('Reminders')}</button>
-          <button type="button" data-tour="machines" className={activeView === 'machines' ? 'selected' : ''} onClick={() => setActiveView('machines')}>{t('Machines')}</button>
-          <button type="button" data-tour="agents" className={activeView === 'agents' ? 'selected' : ''} onClick={() => setActiveView('agents')}>{t('Agents')}</button>
-          {currentUser?.role === 'admin' && (
-            <button type="button" className={activeView === 'settings' ? 'selected' : ''} onClick={() => setActiveView('settings')}>{t('Settings')}</button>
-          )}
+          {isMobile ? (
+            <button type="button" data-tour="resources" className={resourceView ? 'selected' : ''} onClick={() => { if (!resourceView) setActiveView('agents') }}>{t('Resources')}</button>
+          ) : <>
+            <button type="button" data-tour="machines" className={activeView === 'machines' ? 'selected' : ''} onClick={() => setActiveView('machines')}>{t('Machines')}</button>
+            <button type="button" data-tour="agents" className={activeView === 'agents' ? 'selected' : ''} onClick={() => setActiveView('agents')}>{t('Agents')}</button>
+          </>}
         </nav>
-        {/* 主题切换占原语言位；语言切换收进账号菜单（设备授权下方）。 */}
-        <select className="theme-switch" aria-label={t('Theme')} value={theme}
-          onChange={(event) => setTheme(applyTheme(event.target.value))}>
-          <option value="warm">{t('Warm Orange')}</option>
-          <option value="dark">{t('Midnight Black')}</option>
-          <option value="blue">{t('Tech Blue')}</option>
-        </select>
-        <UserMenu user={currentUser} onLogout={onLogout} onOpenSettings={() => setActiveView('settings')}
-          onOpenOnboarding={() => setTourSignal((value) => value + 1)} />
+        <div className="topbar-actions">
+          {isMobile && activeView === 'chat' && !mobileChatOpen && !loading && <MobileCreateMenu
+            onCreateChannel={() => setPendingCreate('channel')} onCreateAgent={startCreateAgent} onCreateMachine={startCreateMachine} />}
+          <UserMenu user={currentUser} onLogout={onLogout} theme={theme} onThemeChange={(next) => setTheme(applyTheme(next))}
+            onOpenSettings={() => setActiveView('settings')} onOpenOnboarding={() => setTourSignal((value) => value + 1)} />
+          <UnreadMentionsMenu mentions={unread.mentions} total={unread.total} onOpenMention={goToMention} />
+        </div>
       </header>
       {netDown && (
         <div className="app-error error-banner" role="alert">
           {t('Network requests keep failing. The server may be fine, but this device’s network path is stalled. Check your network or endpoint security software, then refresh the page.')}
         </div>
       )}
-      {activity.available && (
+      {!isMobile && activity.available && (
         <AgentActivityStrip agents={activity.agents} counts={activity.counts} thresholds={activity.thresholds}
           nowMs={activity.nowMs} collapsed={activity.collapsed} connection={activity.connection}
           onToggleCollapsed={activity.setCollapsed}
@@ -346,7 +493,10 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
             onOpenDm={openDm} onCreateAgent={startCreateAgent} onCreateMachine={startCreateMachine}
             loadChannels={loadChannels} onAgentEvent={handleServerEvent} focusKey={focusKey}
             hiddenDms={hiddenDms} onHideDm={hideDm}
-            mobileChatOpen={mobileChatOpen} onMobileChatOpen={setMobileChatOpen} />
+            unread={unread} openMention={openMention}
+            mobileChatOpen={mobileChatOpen} onMobileChatOpen={setMobileChatOpen}
+            autoOpenCreate={pendingCreate === 'channel'} onCreateConsumed={consumePendingCreate}
+            activitySummary={isMobile && activity.available && <MobileActivitySummary counts={activity.counts} onOpen={() => setActivitySheet(true)} />} />
         ) : activeView === 'reminders' ? (
           <RemindersView agents={agents} />
         ) : activeView === 'onboarding' ? (
@@ -361,15 +511,20 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
         ) : activeView === 'agents' ? (
           <AgentsView agents={agents} computers={computers} onOpenDm={openDm} boardAgents={activity.agents}
             autoOpenCreate={pendingCreate === 'agent'} onCreateConsumed={consumePendingCreate}
+            mobileHeader={resourceHeader} onViewMachines={() => setActiveView('machines')}
             onRefresh={refreshWorkspace} onServerEvent={handleServerEvent} />
         ) : activeView === 'settings' ? (
           <AdminSettingsView currentUser={currentUser} />
         ) : (
-          <MachinesView machines={computers} onCreate={addMachine} onUpdate={updateMachine}
+          <MachinesView machines={visibleComputers} onCreate={addMachine} onUpdate={updateMachine}
             onDelete={deleteMachine} onViewAgents={() => setActiveView('agents')} onServerEvent={handleServerEvent}
-            autoOpenCreate={pendingCreate === 'machine'} onCreateConsumed={consumePendingCreate} />
+            mobileHeader={resourceHeader} autoOpenCreate={pendingCreate === 'machine'} onCreateConsumed={consumePendingCreate} />
         )}
       </div>
+      {isMobile && activity.available && activitySheet && (resourceView || (activeView === 'chat' && !mobileChatOpen)) && (
+        <MobileActivitySheet activity={activity} onClose={closeActivitySheet}
+          onOpenAgent={(id) => { closeActivitySheet(); setActivityAgentId(id) }} />
+      )}
       {activityAgentId && (
         <AgentActivityDrawer key={activityAgentId} agentId={activityAgentId} summary={activitySummary} nowMs={activity.nowMs}
           thresholds={activity.thresholds} currentUser={currentUser}

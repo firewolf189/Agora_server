@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { watchSSE } from './sse.js'
+import { watchSSE, createReconnectBackoff } from './sse.js'
 
 // 最小 EventSource 替身：只保留 watchSSE 依赖的 addEventListener/close。
 function makeSource() {
@@ -65,5 +65,22 @@ describe('watchSSE', () => {
     expect(source.closed).toBe(true)
     vi.advanceTimersByTime(120_000)
     expect(onDead).not.toHaveBeenCalled()
+  })
+})
+
+describe('createReconnectBackoff', () => {
+  it('指数退避并封顶 30s，reset 后归零', () => {
+    const backoff = createReconnectBackoff()
+    expect([
+      backoff.next(), backoff.next(), backoff.next(),
+      backoff.next(), backoff.next(), backoff.next(), backoff.next(),
+    ]).toEqual([1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000])
+    backoff.reset()
+    expect(backoff.next()).toBe(1_000)
+  })
+
+  it('支持自定义 base 与上限', () => {
+    const backoff = createReconnectBackoff({ baseMs: 500, maxMs: 1_500 })
+    expect([backoff.next(), backoff.next(), backoff.next()]).toEqual([500, 1_000, 1_500])
   })
 })

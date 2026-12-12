@@ -5,7 +5,8 @@ const labels = {
   'kimi-sdk': 'Kimi Code',
   codex: 'Codex',
   pi: 'Pi',
-  cloudagent: 'Devix 云沙箱',
+  cloudagent: 'Devix云Agent',
+  fam: 'FAM云Agent',
 }
 
 export function runtimeLabel(runtime) {

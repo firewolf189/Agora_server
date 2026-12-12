@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { useI18n } from '../i18n.jsx'
 import ResizeHandle from './ResizeHandle.jsx'
+import Avatar from './Avatar.jsx'
+import { agentAvatarSrc } from '../avatars.js'
 import {
   activitySubtitle, ageOf, clockTime, compactDuration, formatDuration,
   heldReasonLabel, lifecycleLabel, severityOf, signalEvidence, signalTitle, timelineFullLabel, timelineSummary,
@@ -223,7 +225,7 @@ export default function AgentActivityDrawer({
         <header className="activity-drawer-head" data-severity={severity}>
           <div className="activity-drawer-identity">
             <strong>{agent?.displayName || t('Loading…')}</strong>
-            <span className="activity-drawer-handle">@{agent?.name || agentId}</span>
+            <span className="activity-drawer-handle">{agent && <Avatar as="span" className="avatar tiny" src={agentAvatarSrc(agent)} name={agent.name} />}{agent?.name || agentId}</span>
           </div>
           <span className="activity-lifecycle" data-state={agent?.lifecycleState || 'unknown'}>
             {lifecycleLabel(agent, t)}

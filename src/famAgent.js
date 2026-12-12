@@ -295,12 +295,20 @@ export function createFamRunner({
   }
 
   // 最终失败必须在群里可见：只写 delivery 表 + 活动流的话，用户视角就是
-  // “发出去石沉大海”。system 回执无 mention，fanout 不会唤醒任何 agent。
-  // 通知失败不得影响队列推进，故整体 try/catch 吞掉。
+  // “发出去石沉大海”。正文里的 @displayName 会被 normalizeMentions 解析成
+  // mention（含简称兜底），若不带结构化空列表，fanout 会把这条失败通知再投
+  // 给同一个 agent → 再失败 → 再通知，形成自激环刷爆 delivery 表。故必须
+  // 显式 mentionIds: []（system 回执不唤醒任何 agent）。同 agent 同频道再加
+  // 冷却，避免队列批量失败时刷屏。通知失败不得影响队列推进，整体 try/catch 吞掉。
+  const failureNoticeAt = new Map();
+  const FAILURE_NOTICE_COOLDOWN_MS = 60_000;
   function notifyDeliveryFailure(st, item, reason) {
     try {
       const channel = getChannelById(db, item.channelId);
       if (!channel || channel.archived_at) return;
+      const noticeKey = `${st.agentId}:${channel.id}`;
+      const lastNoticeAt = failureNoticeAt.get(noticeKey) || 0;
+      if (Date.now() - lastNoticeAt < FAILURE_NOTICE_COOLDOWN_MS) return;
       const hint = reason.startsWith("fam_gateway_retries_exhausted") ? "FAM 网关持续不可用（已多次重试）"
         : reason.startsWith("fam_auth_failed") ? "FAM 凭证失效"
         : reason.startsWith("fam_busy_retries_exhausted") ? "FAM 会话持续繁忙"
@@ -313,9 +321,12 @@ export function createFamRunner({
         senderId: SYSTEM_SENDER_ID,
         senderType: "system",
         content: `⚠️ 消息未能送达 @${st.displayName}：${hint}，请稍后重发。`,
+        // 结构化空列表抑制正文 @displayName 的文本解析，确保零收件人。
+        mentionIds: [],
         threadId: channel.kind === "thread" ? channel.id : null,
         rootMessageId: channel.kind === "thread" ? channel.root_message_id : null,
       });
+      failureNoticeAt.set(noticeKey, Date.now());
       if (!duplicate) fanout(message).catch(() => {});
     } catch {
       // 群提示是兜底体验，失败不影响主流程
@@ -457,21 +468,28 @@ export function createFamRunner({
   async function stopAgent(st) {
     st.stopping = true;
     st.started = false;
-    for (const scope of st.scopes.values()) {
-      if (scope.retryTimer) {
-        clearTimeout(scope.retryTimer);
-        scope.retryTimer = null;
+    try {
+      for (const scope of st.scopes.values()) {
+        // 单个 scope 的清理/持久化失败（如 MySQL 桥在 SQL 风暴下抛错）不得
+        // 吞掉停止回执：否则上层干等 15s 判 stop_timeout，agent 永远「停不了」。
+        try {
+          if (scope.retryTimer) {
+            clearTimeout(scope.retryTimer);
+            scope.retryTimer = null;
+          }
+          stopWorkingFrames(scope);
+          persistScope(st, scope);
+        } catch { /* 队列冻结以内存为准，落库失败下次 start 再补 */ }
       }
-      stopWorkingFrames(scope);
-      persistScope(st, scope);
+    } finally {
+      // 在途 FAM 任务无法取消（平台无 cancel API）：任务自然跑完，终态回调时
+      // 若已 stop 只落日志不代发；队列冻结保留，下次 start 冲刷。
+      // 状态帧延到微任务：daemonHub 在 base.stopAgents 同步返回前会置 dispatching，
+      // 同步 emit 会被其 agent.status 监听器忽略导致 stop_timeout（与 cloud 的
+      // await client.stop 天然异步同理）。回执放 finally 保证必达。
+      await Promise.resolve();
+      emitStatus(st, "inactive");
     }
-    // 在途 FAM 任务无法取消（平台无 cancel API）：任务自然跑完，终态回调时
-    // 若已 stop 只落日志不代发；队列冻结保留，下次 start 冲刷。
-    // 状态帧延到微任务：daemonHub 在 base.stopAgents 同步返回前会置 dispatching，
-    // 同步 emit 会被其 agent.status 监听器忽略导致 stop_timeout（与 cloud 的
-    // await client.stop 天然异步同理）。
-    await Promise.resolve();
-    emitStatus(st, "inactive");
   }
 
   // ---- 投递与排队 ----

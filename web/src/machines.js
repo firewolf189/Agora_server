@@ -1,3 +1,8 @@
+// B 机的资源入口只列可管理的机器；已有云 Agent 仍可在会话与 Agent 页使用。
+export function isHostedMachine(machine) {
+  return Boolean(machine?.isCloud || machine?.serverManaged || ['devix-cloud', 'fam-cloud'].includes(machine?.name))
+}
+
 export function machineLabel(machine, t = (value) => value) {
   if (machine.status === 'waiting_attach') return t('Waiting for attach')
   if (machine.status === 'connecting') return t('Daemon connecting')

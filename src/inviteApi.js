@@ -46,7 +46,7 @@ function inviteState(invite, at = Date.now()) {
 export function humanChannelMembers(db, channel) {
   return db.prepare(
     `SELECT cm.joined_at, cm.muted_at, m.id AS member_id, m.name, m.display_name,
-            a.id AS account_id
+            m.avatar_url, a.id AS account_id
      FROM channel_member cm
      JOIN member m ON m.id = cm.member_id
      LEFT JOIN account a ON a.member_id = m.id
@@ -57,6 +57,7 @@ export function humanChannelMembers(db, channel) {
     accountId: row.account_id || null,
     name: row.name,
     displayName: row.display_name || row.name,
+    avatarUrl: row.avatar_url || null,
     role: channel.owner_id === row.member_id ? "owner" : "member",
     joinedAt: row.joined_at,
     mutedAt: row.muted_at || null,

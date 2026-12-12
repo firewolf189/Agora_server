@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { withToken } from '../authToken.js'
-import { watchSSE } from '../sse.js'
+import { watchSSE, createReconnectBackoff } from '../sse.js'
 import { useI18n } from '../i18n.jsx'
 
 // crypto.randomUUID 仅在安全上下文（HTTPS / localhost）可用；
@@ -39,7 +39,7 @@ export function mergeMessages(current, incoming) {
 // 最旧的，历史靠 loadOlder 拉回；仅在用户跟随底部时裁，上滑读历史时不裁防跳变。
 export const MAX_WINDOW_MESSAGES = 500
 
-export function useConversation(channelId, { onMessage, onAgentEvent, onFilesChanged, onTaskChanged, onMembership, onMembersChanged, stickToBottom = null } = {}) {
+export function useConversation(channelId, { onMessage, onAgentEvent, onFilesChanged, onTaskChanged, onMembership, onMembersChanged, stickToBottom = null, onRead } = {}) {
   const { t } = useI18n()
   const [loadedChannelId, setLoadedChannelId] = useState(null)
   const [messages, setMessages] = useState([])
@@ -51,22 +51,34 @@ export function useConversation(channelId, { onMessage, onAgentEvent, onFilesCha
   const [connection, setConnection] = useState('connecting')
   // watchdog 判定 SSE 僵尸后递增以重建连接。
   const [sseKey, setSseKey] = useState(0)
+  // 重建退避状态：每次重建都会重拉消息窗口，连打会放大服务端读负载。
+  const reconnect = useRef(createReconnectBackoff())
   const [errorState, setErrorState] = useState({ channelId: null, message: '', code: null })
   const [fanoutByMessage, setFanoutByMessage] = useState({})
   const idempotencyKeys = useRef(new Map())
+  const readReceipts = useRef(new Map())
   const channelRef = useRef(channelId)
-  const callbacks = useRef({ onMessage, onAgentEvent, onFilesChanged, onTaskChanged, onMembership, onMembersChanged })
+  const callbacks = useRef({ onMessage, onAgentEvent, onFilesChanged, onTaskChanged, onMembership, onMembersChanged, onRead })
 
   useEffect(() => {
     channelRef.current = channelId
-    callbacks.current = { onMessage, onAgentEvent, onFilesChanged, onTaskChanged, onMembership, onMembersChanged }
+    callbacks.current = { onMessage, onAgentEvent, onFilesChanged, onTaskChanged, onMembership, onMembersChanged, onRead }
   })
+
+  useEffect(() => {
+    const receipts = readReceipts.current
+    return () => {
+      for (const entry of receipts.values()) clearTimeout(entry.timer)
+      receipts.clear()
+    }
+  }, [])
 
   useEffect(() => {
     if (!channelId) return undefined
     let cancelled = false
     let source
     let stopWatch = null
+    let reconnectTimer = null
     api(`/api/channels/${encodeURIComponent(channelId)}/messages?limit=50`)
       .then((page) => {
         if (cancelled) return
@@ -79,8 +91,16 @@ export function useConversation(channelId, { onMessage, onAgentEvent, onFilesCha
         setLoadingRequest(false)
         const since = page.messages.at(-1)?.seq || 0
         source = new EventSource(withToken(`/api/events?channel=${encodeURIComponent(channelId)}&since=${since}`))
-        stopWatch = watchSSE(source, () => { if (!cancelled) setSseKey((key) => key + 1) })
-        source.onopen = () => !cancelled && setConnection('live')
+        stopWatch = watchSSE(source, () => {
+          if (cancelled) return
+          // 僵尸连接退避重建：重连会重拉 50 条消息，服务端吃紧时不能连打。
+          reconnectTimer = setTimeout(() => setSseKey((key) => key + 1), reconnect.current.next())
+        })
+        source.onopen = () => {
+          if (cancelled) return
+          reconnect.current.reset()
+          setConnection('live')
+        }
         source.onerror = () => !cancelled && setConnection('reconnecting')
         source.addEventListener('message.created', (event) => {
           if (cancelled) return
@@ -133,6 +153,7 @@ export function useConversation(channelId, { onMessage, onAgentEvent, onFilesCha
 
     return () => {
       cancelled = true
+      if (reconnectTimer) clearTimeout(reconnectTimer)
       stopWatch?.()
       source?.close()
     }
@@ -199,6 +220,50 @@ export function useConversation(channelId, { onMessage, onAgentEvent, onFilesCha
     return page.messages.some((message) => message.id === messageId)
   }, [channelId])
 
+  // Loads a window around a seq when no message id is known yet (首条未读定位)，
+  // 返回窗口内第一条 seq >= 目标的消息 id 供高亮/滚动。
+  const locateSeq = useCallback(async (seq) => {
+    const targetId = channelId
+    const target = Math.floor(Number(seq) || 0)
+    if (!targetId || target <= 0) return null
+    const page = await api(
+      `/api/channels/${encodeURIComponent(targetId)}/messages?around=${encodeURIComponent(target)}&limit=50`,
+    )
+    if (channelRef.current !== targetId) return null
+    setMessages((currentMessages) => mergeMessages(currentMessages, page.messages))
+    setHasOlder(page.has_older)
+    return page.messages.find((message) => Number(message.seq) >= target)?.id || null
+  }, [channelId])
+
+  // 已读到某条消息：游标单调递增，请求合并到每频道 1.5s 一次。
+  const markRead = useCallback((seq) => {
+    const targetId = channelRef.current
+    const value = Math.floor(Number(seq) || 0)
+    if (!targetId || value <= 0) return
+    let entry = readReceipts.current.get(targetId)
+    if (!entry) {
+      entry = { sentSeq: 0, pendingSeq: 0, sentAt: 0, timer: null }
+      readReceipts.current.set(targetId, entry)
+    }
+    if (value <= entry.pendingSeq) return
+    entry.pendingSeq = value
+    const flush = () => {
+      entry.timer = null
+      const channel = targetId
+      const seqToSend = entry.pendingSeq
+      entry.sentAt = Date.now()
+      api(`/api/channels/${encodeURIComponent(channel)}/read`, {
+        method: 'POST',
+        body: JSON.stringify({ seq: seqToSend }),
+      }).then(() => {
+        if (channelRef.current === channel) callbacks.current.onRead?.()
+      }).catch(() => {})
+    }
+    const wait = 1_500 - (Date.now() - entry.sentAt)
+    if (wait <= 0) flush()
+    else if (!entry.timer) entry.timer = setTimeout(flush, wait)
+  }, [])
+
   const sendMessage = useCallback(async (content, mentionIds = [], attachmentIds = []) => {
     if (!channelId || (!content.trim() && !attachmentIds.length) || sendingId === channelId) return null
     const targetId = channelId
@@ -256,6 +321,8 @@ export function useConversation(channelId, { onMessage, onAgentEvent, onFilesCha
     clearError: () => setErrorState({ channelId: null, message: '', code: null }),
     loadOlder,
     locateMessage,
+    locateSeq,
+    markRead,
     sendMessage,
     resetIdempotencyKey,
     upsertMessages,

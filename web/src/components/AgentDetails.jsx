@@ -1,6 +1,8 @@
 import { agentDisplayName, agentPresence } from '../presence.js'
 import { runtimeLabel } from '../runtimes.js'
 import { activitySubtitle, ageOf, compactDuration } from '../activityFormat.js'
+import Avatar from './Avatar.jsx'
+import { agentAvatarSrc } from '../avatars.js'
 
 // 右侧面板与群聊头像弹窗共用的 Agent 详情卡。
 // 徽章只展示连接态（presence）；活动块读与顶部条同一份账本（board agent），
@@ -23,8 +25,8 @@ export default function AgentDetails({ agent, boardAgent = null, nowMs = null, c
   return (
     <div className="context-agent-details">
       <div className="agent-profile">
-        <div className="avatar agent-avatar">{agentDisplayName(agent).slice(0, 1).toUpperCase()}</div>
-        <div><strong>@{agentDisplayName(agent)}{isDefault ? ` · ${t('Default agent')}` : ''}</strong><span className={`agent-state ${presence.tone}`}>{t(presence.label)}</span></div>
+        <Avatar className="avatar agent-avatar" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />
+        <div><strong>{agentDisplayName(agent)}{isDefault ? ` · ${t('Default agent')}` : ''}</strong><span className={`agent-state ${presence.tone}`}>{t(presence.label)}</span></div>
       </div>
       <section className={`agent-activity ${activityTone}`} aria-label={t('Activity')}>
         <div className="agent-activity-label"><span className={`status-dot ${activityTone}`}></span>{t('Activity')}</div>

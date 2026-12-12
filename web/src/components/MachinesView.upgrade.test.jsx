@@ -138,4 +138,14 @@ describe('MachinesView upgrade state hydration from server snapshot', () => {
     expect(screen.getByText(/已是最新版本/)).toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
+
+  it('re-shows the upgrade button when a newer version is published after a successful upgrade', () => {
+    // 刚升到 1.1.4（done/ok 快照 newVersion 追平 daemonVersion），但发布源已放出 1.1.5：
+    // 旧的追平成功快照不得提前 return null 压掉按钮，否则机器再也升不到 1.1.5。
+    renderView([{ ...base, daemonVersion: '1.1.4', latestVersion: '1.1.5',
+      upgrade: { phase: 'done', ok: true, newVersion: '1.1.4' } }])
+    const button = screen.getByRole('button', { name: /agora-computer 可升级到 1.1.5 版本/ })
+    expect(button).toHaveClass('upgrade-alert')
+    expect(screen.queryByText(/升级成功：/)).not.toBeInTheDocument()
+  })
 })

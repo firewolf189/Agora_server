@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { useI18n } from '../i18n.jsx'
-import ReleaseSyncPanel from './ReleaseSyncPanel.jsx'
 
 // Admin-only page: create accounts, disable/enable access, reset passwords,
 // and switch roles. Every mutation re-reads the authoritative list.
 export default function AdminUsersView({ currentUser }) {
   const { t } = useI18n()
   const [users, setUsers] = useState([])
+  const [page, setPage] = useState(1)
+  const [total, setTotal] = useState(0)
+  const [{ sort, order }, setSort] = useState({ sort: 'created', order: 'desc' })
+  const listRequest = useRef(0)
+  const pageSize = 20
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -19,18 +23,38 @@ export default function AdminUsersView({ currentUser }) {
   const [busyId, setBusyId] = useState('')
 
   const load = useCallback(async () => {
+    const request = ++listRequest.current
     try {
-      const data = await api('/api/admin/users')
+      const data = await api(`/api/admin/users?page=${page}&pageSize=${pageSize}&sort=${sort}&order=${order}`)
+      if (request !== listRequest.current) return
       setUsers(data.users || [])
+      setTotal(data.total ?? data.users?.length ?? 0)
       setError('')
     } catch (reason) {
-      setError(reason.message)
+      if (request === listRequest.current) setError(reason.message)
     } finally {
-      setLoading(false)
+      if (request === listRequest.current) setLoading(false)
     }
-  }, [])
+  }, [page, pageSize, sort, order])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    void load()
+    return () => { listRequest.current += 1 }
+  }, [load])
+
+  function orderBy(column) {
+    setSort((current) => ({ sort: column, order: current.sort === column && current.order === 'desc' ? 'asc' : 'desc' }))
+    setPage(1)
+  }
+
+  function sortHeader(column, label) {
+    const active = sort === column
+    return <th scope="col" aria-sort={active ? (order === 'asc' ? 'ascending' : 'descending') : undefined}>
+      <button type="button" className={`admin-users-sort${active ? ' active' : ''}`} onClick={() => orderBy(column)}>
+        {label}<span className="admin-users-sort-arrow" aria-hidden="true">{active ? (order === 'asc' ? '↑' : '↓') : '↕'}</span>
+      </button>
+    </th>
+  }
 
   async function patchUser(id, patch) {
     setBusyId(id)
@@ -126,8 +150,8 @@ export default function AdminUsersView({ currentUser }) {
               <th>{t('Display name')}</th>
               <th>{t('Role')}</th>
               <th>{t('Status')}</th>
-              <th>{t('Agents')}</th>
-              <th>{t('Created')}</th>
+              {sortHeader('agents', t('Agents'))}
+              {sortHeader('created', t('Created'))}
               <th>{t('Actions')}</th>
             </tr>
           </thead>
@@ -162,7 +186,11 @@ export default function AdminUsersView({ currentUser }) {
         </table>
       )}
 
-      <ReleaseSyncPanel />
+      {total > pageSize && <nav className="admin-users-pager" aria-label={t('User management')}>
+        <button type="button" className="secondary-action" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('Previous page')}</button>
+        <span>{page} / {Math.ceil(total / pageSize)}</span>
+        <button type="button" className="secondary-action" disabled={page * pageSize >= total} onClick={() => setPage(page + 1)}>{t('Next page')}</button>
+      </nav>}
 
       {resetTarget && (
         <div className="dialog-backdrop">

@@ -96,11 +96,11 @@ describe('mobile chat navigation', () => {
     expect(screen.getByRole('button', { name: 'Channel settings' })).toBeInTheDocument()
   })
 
-  it('shows the member count (humans + agents) in the header and channel list', () => {
+  it('keeps the member count in the header and shows unread in the sidebar', () => {
     stubMatchMedia(false)
-    const { container } = renderChatView()
+    const { container } = renderChatView({ unread: { counts: { [general.id]: 2 } } })
     expect(screen.getByText(/Humans and agents, one conversation · Members 3/)).toBeInTheDocument()
-    const sidebarCounts = [...container.querySelectorAll('.channels-section .channel-count')]
-    expect(sidebarCounts.map((node) => node.textContent.trim())).toEqual(['3'])
+    expect([...container.querySelectorAll('.channels-section .channel-unread')].map((node) => node.textContent.trim())).toEqual(['2'])
+    expect(container.querySelector('.channels-section .channel-count')).toBeNull()
   })
 })

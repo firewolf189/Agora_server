@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { createSession, registerUser } from "../src/auth.js";
 import { createChannel } from "../src/channels.js";
 import { createApp } from "../src/index.js";
@@ -93,5 +94,62 @@ test("invitee can @ the owner inside a thread and the human mention is recognise
   assert.ok(reply.body.message.content.includes("@群主"));
   assert.equal(reply.body.fanout.length, 0);
   const stored = app.db.prepare("SELECT mentions_json FROM message WHERE id=?").get(reply.body.message.id);
-  assert.equal(stored.mentions_json, null, "human mentions stay out of agent structured ids");
+  assert.deepEqual(JSON.parse(stored.mentions_json), [owner.humanId]);
+  const unread = await call(base, "/api/unread", { token: ownerToken });
+  assert.equal(unread.status, 200);
+  assert.ok(unread.body.mentions.some((item) => item.messageId === reply.body.message.id));
+  const read = await call(base, `/api/channels/${thread.id}/read`, {
+    method: "POST", body: { seq: reply.body.message.seq }, token: ownerToken,
+  });
+  assert.equal(read.status, 200);
+  const history = await call(base, "/api/mentions", { token: ownerToken });
+  assert.ok(history.body.mentions.some((item) => item.messageId === reply.body.message.id));
+  const after = await call(base, "/api/unread", { token: ownerToken });
+  assert.ok(!after.body.mentions.some((item) => item.messageId === reply.body.message.id));
+});
+
+test("channel owner can keep or remove invited agents, but cannot add unrelated agents", async (t) => {
+  const { app, base, channel, agent, invitee, ownerToken, inviteeToken } = await setup(t);
+  const guest = upsertMember(app.db, {
+    kind: "agent", name: "guest_agent", creatorId: invitee.humanId, credentialKey: mintAgentToken(43),
+  });
+  const path = `/api/channels/${channel.id}`;
+  const patch = (agentIds) => call(base, path, { method: "PATCH", body: { agentIds }, token: ownerToken });
+  assert.equal((await patch([agent.id, guest.id])).status, 400);
+  assert.equal((await call(base, `${path}/members`, {
+    method: "POST", body: { agentId: guest.id }, token: inviteeToken,
+  })).status, 200);
+  const kept = await patch([agent.id, guest.id]);
+  assert.equal(kept.status, 200);
+  assert.ok(kept.body.agents.some(({ id }) => id === guest.id));
+  const removed = await patch([agent.id]);
+  assert.equal(removed.status, 200);
+  assert.ok(!removed.body.agents.some(({ id }) => id === guest.id));
+});
+
+test("uploaded avatar is served as an image and survives a channel update", async (t) => {
+  const { base, channel, ownerToken, inviteeToken } = await setup(t);
+  const bytes = await readFile(new URL("../web/public/avatars/avada_qun1.png", import.meta.url));
+  const data = new FormData();
+  data.set("file", new Blob([bytes], { type: "image/png" }), "group.png");
+  assert.equal((await fetch(`${base}/api/avatars`, { method: "POST", body: data })).status, 401);
+  const uploaded = await fetch(`${base}/api/avatars`, {
+    method: "POST", body: data, headers: { Authorization: `Bearer ${ownerToken}` },
+  });
+  assert.equal(uploaded.status, 201);
+  const { url } = await uploaded.json();
+  const preview = await fetch(`${base}${url}`);
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers.get("content-type"), "image/png");
+  assert.deepEqual(Buffer.from(await preview.arrayBuffer()), bytes);
+  const head = await fetch(`${base}${url}`, { method: "HEAD" });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get("content-length"), String(bytes.length));
+  const path = `/api/channels/${channel.id}`;
+  assert.equal((await call(base, path, { method: "PATCH", body: { avatarUrl: url }, token: inviteeToken })).status, 403);
+  const saved = await call(base, path, { method: "PATCH", body: { avatarUrl: url }, token: ownerToken });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.channel.avatarUrl, url);
+  const renamed = await call(base, path, { method: "PATCH", body: { description: "updated" }, token: ownerToken });
+  assert.equal(renamed.body.channel.avatarUrl, url);
 });

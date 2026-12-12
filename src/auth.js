@@ -270,6 +270,27 @@ export function listAccounts(db) {
     .map((account) => accountView(db, account));
 }
 
+function listAccountPage(db, params) {
+  const pageSize = Math.max(1, Math.min(100, Math.floor(Number(params.get("pageSize")) || 20)));
+  const total = Number(db.prepare("SELECT COUNT(*) AS count FROM account").get().count);
+  const page = Math.max(1, Math.min(Math.ceil(total / pageSize), Math.floor(Number(params.get("page")) || 1)));
+  const sort = params.get("sort") === "agents" ? "agent_count" : "a.created_at";
+  const order = params.get("order") === "asc" ? "ASC" : "DESC";
+  const rows = db.prepare(`
+    SELECT a.*, m.name AS member_name, m.display_name, COUNT(ag.id) AS agent_count
+    FROM account a
+    LEFT JOIN member m ON m.id=a.member_id AND m.deleted_at IS NULL
+    LEFT JOIN member ag ON ag.creator_id=a.member_id AND ag.kind='agent' AND ag.deleted_at IS NULL
+    GROUP BY a.id
+    ORDER BY ${sort} ${order}, a.id ASC LIMIT ? OFFSET ?
+  `).all(pageSize, (page - 1) * pageSize);
+  return { page, pageSize, total, users: rows.map((row) => ({
+    id: row.id, username: row.username, role: row.role, disabled: Boolean(row.disabled_at),
+    createdAt: row.created_at, memberId: row.member_id,
+    displayName: row.display_name || row.member_name || row.username, agentCount: Number(row.agent_count),
+  })) };
+}
+
 export function adminCreateUser(db, { email, password, displayName, role }) {
   const result = registerUser(db, { email, password, displayName });
   if (role === "admin") {
@@ -433,7 +454,7 @@ export function createAuthApi({ db }) {
         json(res, 403, { code: "admin_required" });
         return true;
       }
-      json(res, 200, { users: listAccounts(db) });
+      json(res, 200, url.searchParams.has("page") ? listAccountPage(db, url.searchParams) : { users: listAccounts(db) });
       return true;
     }
 

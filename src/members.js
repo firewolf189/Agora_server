@@ -229,5 +229,6 @@ export function publicMember(member) {
     status: member.status,
     runtime: member.runtime,
     model: member.model,
+    avatarUrl: member.avatar_url || null,
   };
 }

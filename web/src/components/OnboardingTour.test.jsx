@@ -173,6 +173,19 @@ describe('OnboardingTour', () => {
     expect(screen.queryByText(/Step 1 of/)).not.toBeInTheDocument()
   })
 
+  it('menu restart forces the full tour even when machine and agent exist', async () => {
+    const view = render(<Harness computers={[ownMachine]} agents={[agent]} />)
+    expect(document.querySelector('.onboarding-tour-ring')).toBeNull()
+    view.rerender(<Harness computers={[ownMachine]} agents={[agent]} restartSignal={1} />)
+    await vi.waitFor(() => expect(screen.getByText('Step 1 of 15')).toBeInTheDocument())
+    // 跳过收尾后恢复门控：齐备账号不再自动弹出
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Skip for now' }))
+    expect(screen.queryByText('Step 1 of 15')).not.toBeInTheDocument()
+    cleanup()
+    render(<Harness computers={[ownMachine]} agents={[agent]} />)
+    expect(document.querySelector('.onboarding-tour-ring')).toBeNull()
+  })
+
   it('shows six machine steps when only the machine is missing', () => {
     render(<Harness agents={[agent]} />)
     expect(screen.getByText('Step 1 of 6')).toBeInTheDocument()

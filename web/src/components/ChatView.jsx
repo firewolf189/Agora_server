@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { useConversation } from '../hooks/useConversation.js'
 import { validUnicodeName } from '../nameRules.js'
@@ -10,21 +10,72 @@ import ConfirmDialog from './ConfirmDialog.jsx'
 import MachineStatusList from './MachineStatusList.jsx'
 import SidebarSection from './SidebarSection.jsx'
 import ResizeHandle from './ResizeHandle.jsx'
+import Avatar from './Avatar.jsx'
+import AvatarPicker from './AvatarPicker.jsx'
+import { agentAvatarSrc, channelAvatarSrc, CHANNEL_AVATAR_PRESETS, DEFAULT_AGENT_AVATAR_URL } from '../avatars.js'
 import { agentDisplayName, agentPresence } from '../presence.js'
 import { runtimeLabel } from '../runtimes.js'
 import { useI18n } from '../i18n.jsx'
 import { useIsMobile } from '../hooks/useIsMobile.js'
 
+function ConversationActions({ compact, children }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const actionsRef = useRef(null)
+  const triggerRef = useRef(null)
+  const menuId = useId()
+
+  useEffect(() => {
+    if (!compact || !open) return undefined
+    function dismissOutside(event) {
+      if (!actionsRef.current?.contains(event.target)) setOpen(false)
+    }
+    function dismissOnEscape(event) {
+      if (event.key !== 'Escape') return
+      setOpen(false)
+      triggerRef.current?.focus()
+    }
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('keydown', dismissOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('keydown', dismissOnEscape)
+    }
+  }, [compact, open])
+
+  if (!compact) return <div className="chat-header-actions">{children}</div>
+  const label = t('More conversation actions')
+  return (
+    <div className="chat-more" ref={actionsRef}>
+      <button type="button" className="chat-more-trigger" ref={triggerRef}
+        aria-label={label} aria-expanded={open} aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen((value) => !value)}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" />
+        </svg>
+      </button>
+      {open && (
+        <div className="chat-more-menu" id={menuId} role="group" aria-label={label} onClick={() => setOpen(false)}>
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function AddChannelDialog({ agents, channel = null, channelAgents = [], onClose, onSaved }) {
   const { t } = useI18n()
   const [name, setName] = useState(channel?.name || '')
   const [description, setDescription] = useState(channel?.description || '')
+  const [avatarUrl, setAvatarUrl] = useState(channel?.avatarUrl || '')
   const [agentIds, setAgentIds] = useState(channel ? channelAgents.map((agent) => agent.id) : [])
   const [defaultAgentId, setDefaultAgentId] = useState(channel?.defaultAgentId || '')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [confirmRemove, setConfirmRemove] = useState(false)
   const editing = Boolean(channel)
+  const ownedIds = new Set(agents.map((agent) => agent.id))
+  const pickerAgents = [...agents, ...channelAgents.filter((agent) => !ownedIds.has(agent.id))]
 
   function toggleAgent(agentId) {
     setAgentIds((current) => current.includes(agentId)
@@ -45,7 +96,7 @@ function AddChannelDialog({ agents, channel = null, channelAgents = [], onClose,
     try {
       const result = await api(editing ? `/api/channels/${encodeURIComponent(channel.id)}` : '/api/channels', {
         method: editing ? 'PATCH' : 'POST',
-        body: JSON.stringify({ name: normalized, description, agentIds, defaultAgentId: defaultAgentId || null }),
+        body: JSON.stringify({ name: normalized, description, avatarUrl: avatarUrl || null, agentIds, defaultAgentId: defaultAgentId || null }),
       })
       await onSaved(result, { deleted: false })
     } catch (reason) {
@@ -85,22 +136,26 @@ function AddChannelDialog({ agents, channel = null, channelAgents = [], onClose,
           <textarea id="channel-description" value={description} maxLength={500} rows={4}
             onChange={(event) => { setDescription(event.target.value); setError('') }}
             placeholder={t('Describe the purpose and scope of this channel.')} />
+          <label>{t('Avatar')} <span>({t('optional')})</span></label>
+          <AvatarPicker value={avatarUrl} onChange={setAvatarUrl} allowEmpty
+            presets={CHANNEL_AVATAR_PRESETS} emptySrc={DEFAULT_AGENT_AVATAR_URL} />
+          <p className="field-help">{t('Pick a preset, upload an image, or keep the default logo.')}</p>
           <fieldset className="channel-agent-picker">
             <legend>{t('Agents')} <span>{t('optional')}</span></legend>
             <p>{t('No agent is added automatically. You can also manage members later.')}</p>
-            {agents.map((agent) => (
+            {pickerAgents.map((agent) => (
               <label key={agent.id}>
                 <input type="checkbox" checked={agentIds.includes(agent.id)} onChange={() => toggleAgent(agent.id)}
                   aria-label={`@${agentDisplayName(agent)}`} />
-                <span>@{agentDisplayName(agent)}</span><small>{runtimeLabel(agent.runtime)}</small>
+                <span><Avatar as="span" className="avatar small" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />{agentDisplayName(agent)}{!ownedIds.has(agent.id) && <em className="channel-agent-origin">{t('Member agent')}</em>}</span><small>{runtimeLabel(agent.runtime)}</small>
               </label>
             ))}
-            {!agents.length && <p>{t('Create an agent first, then add it to this channel.')}</p>}
+            {!pickerAgents.length && <p>{t('Create an agent first, then add it to this channel.')}</p>}
           </fieldset>
           <label htmlFor="channel-default-agent">{t('Default agent')} <span>({t('optional')})</span></label>
           <select id="channel-default-agent" value={defaultAgentId} onChange={(event) => setDefaultAgentId(event.target.value)}>
             <option value="">{t('No default agent')}</option>
-            {agents.filter((agent) => agentIds.includes(agent.id)).map((agent) => (
+            {pickerAgents.filter((agent) => agentIds.includes(agent.id)).map((agent) => (
               <option key={agent.id} value={agent.id}>@{agentDisplayName(agent)}</option>
             ))}
           </select>
@@ -179,8 +234,13 @@ export default function ChatView({
   focusKey,
   hiddenDms = {},
   onHideDm = () => {},
+  unread = null,
+  openMention = null,
   mobileChatOpen = false,
   onMobileChatOpen = () => {},
+  activitySummary,
+  autoOpenCreate = false,
+  onCreateConsumed,
 }) {
   const { t } = useI18n()
   const isMobile = useIsMobile()
@@ -194,6 +254,11 @@ export default function ChatView({
   const [actionError, setActionError] = useState('')
   const [actionNotice, setActionNotice] = useState('')
   const [channelDialog, setChannelDialog] = useState(null)
+  useEffect(() => {
+    if (!autoOpenCreate) return
+    setChannelDialog({ channel: null })
+    onCreateConsumed?.()
+  }, [autoOpenCreate, onCreateConsumed])
   const [agentDetailId, setAgentDetailId] = useState(null)
   const [detailBusy, setDetailBusy] = useState(false)
   const [sidebarMenu, setSidebarMenu] = useState(null)
@@ -211,6 +276,15 @@ export default function ChatView({
   const [leftWidth, setLeftWidth] = useState(() => readPanelWidth(LEFT_WIDTH_KEY, LEFT_DEFAULT, LEFT_MIN, leftMax()))
   const [contextWidth, setContextWidth] = useState(() => readPanelWidth(CONTEXT_WIDTH_KEY, CONTEXT_DEFAULT, CONTEXT_MIN, contextMax()))
   const selected = channels.find((channel) => channel.id === selectedChannelId)
+  const unreadByChannel = useMemo(() => {
+    const counts = { ...unread?.counts }
+    for (const channel of channels) {
+      if (channel.kind === 'thread' && channel.parentChannelId) {
+        counts[channel.parentChannelId] = (counts[channel.parentChannelId] || 0) + (counts[channel.id] || 0)
+      }
+    }
+    return counts
+  }, [channels, unread?.counts])
   const canManageChannel = Boolean(selected
     && (currentUser?.role === 'admin' || selected.ownerId === currentUser?.id))
   const threadId = contextPanel?.type === 'thread' ? contextPanel.channelId : null
@@ -258,8 +332,30 @@ export default function ChatView({
   const conversation = useConversation(selectedChannelId, {
     onMessage: handleMessage, onAgentEvent, onFilesChanged: handleFilesChanged,
     onTaskChanged: handleTaskChanged, onMembership: handleMembership,
-    onMembersChanged: handleMembersChanged, stickToBottom,
+    onMembersChanged: handleMembersChanged, stickToBottom, onRead: unread?.refresh,
   })
+
+  const unreadEntry = useRef({ id: null, handled: false })
+  useEffect(() => {
+    if (unreadEntry.current.id !== selectedChannelId || showList) {
+      unreadEntry.current = { id: selectedChannelId, handled: false }
+    }
+    if (showList || !selectedChannelId || !unread?.loaded || unreadEntry.current.handled) return
+    unreadEntry.current.handled = true
+    const seq = unread.firstUnreadSeqs[selectedChannelId]
+    if (seq) setLocateRequest({ channelId: selectedChannelId, seq, nonce: `unread-${selectedChannelId}-${Date.now()}` })
+  }, [selectedChannelId, showList, unread?.loaded, unread?.firstUnreadSeqs])
+
+  const lastMention = useRef(null)
+  useEffect(() => {
+    if (!openMention || lastMention.current === openMention.nonce) return
+    lastMention.current = openMention.nonce
+    const target = channels.find((channel) => channel.id === openMention.channelId)
+    if (!target) return
+    onSelectChannel(target.parentChannelId || target.id)
+    setPanelState({ focusKey, panel: target.kind === 'thread' ? { type: 'thread', channelId: target.id } : null })
+    setLocateRequest({ ...openMention, channelId: target.id })
+  }, [openMention, channels, focusKey, onSelectChannel])
 
   useEffect(() => {
     panelRequest.current += 1
@@ -534,6 +630,9 @@ export default function ChatView({
   }
 
   const mainDraft = drafts[selectedChannelId] || ''
+  const conversationTitle = selected?.kind === 'dm'
+    ? agentDisplayName(peerAgent) || selected.name
+    : selected?.name || t('Agora chat')
   const subtitle = selected?.kind === 'dm'
     ? `${runtimeLabel(peerAgent?.runtime) || 'Agent'} · ${peerAgent?.model || t('Default model')} · ${peerAgent?.computerName || t('Local computer')} · ${t(peerPresence?.label || 'Offline')}`
     : [selected?.description || t('Humans and agents, one conversation'),
@@ -543,9 +642,8 @@ export default function ChatView({
   return (
     <div className={`chat-layout ${contextPanel ? 'with-context' : ''} ${showList ? 'mobile-list' : ''}`}
       style={{ '--left-w': `${leftWidth}px`, '--ctx-w': `${contextWidth}px` }}>
-      {showList && <ConversationList groups={publicChannels} directEntries={directEntries}
-        onSelect={openConversation} onOpenDm={onOpenDm}
-        onCreateChannel={() => setChannelDialog({ channel: null })} onCreateAgent={onCreateAgent} />}
+      {showList && <ConversationList groups={publicChannels} directEntries={directEntries} unreadCounts={unreadByChannel}
+        onSelect={openConversation} onOpenDm={onOpenDm} activitySummary={activitySummary} />}
       {!showList && <>
       <aside className="channel-sidebar">
         <div className="sidebar-scroll">
@@ -557,10 +655,10 @@ export default function ChatView({
               <button key={channel.id} className={`channel-item ${selectedChannelId === channel.id ? 'selected' : ''}`}
                 onClick={() => selectChannel(channel.id)}
                 onContextMenu={(event) => channel.deletable && openSidebarMenu(event, { kind: 'channel', channel })}>
-                <span className="channel-symbol">#</span><span>{channel.name}</span>
-                <span className="channel-count" title={t('Members {count}', { count: channel.memberCount ?? 0 })}>
-                  {channel.memberCount ?? channel.messageCount}
-                </span>
+                <Avatar as="span" className="avatar channel-avatar" src={channelAvatarSrc(channel)} name={channel.name} fallback="#" /><span>{channel.name}</span>
+                {unreadByChannel[channel.id] > 0 && <span className="channel-unread" title={t('{count} unread', { count: unreadByChannel[channel.id] })}>
+                  {unreadByChannel[channel.id] > 99 ? '99+' : unreadByChannel[channel.id]}
+                </span>}
               </button>
             ))}
           </nav>
@@ -575,8 +673,12 @@ export default function ChatView({
                 <button key={agent.id} className={`channel-item ${selectedChannelId === channel?.id ? 'selected' : ''}`}
                   onClick={() => channel ? selectChannel(channel.id) : onOpenDm(agent.id)}
                   onContextMenu={(event) => channel?.deletable && openSidebarMenu(event, { kind: 'dm', channel, agent })}>
-                  <span className={`status-dot ${presence.tone}`}></span><span>@{agentDisplayName(agent)}</span>
-                  <span className="channel-count">{channel?.messageCount || 0}</span>
+                  <span className={`status-dot ${presence.tone}`}></span>
+                  <Avatar as="span" className="avatar" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />
+                  <span>{agentDisplayName(agent)}</span>
+                  {channel && unreadByChannel[channel.id] > 0 && <span className="channel-unread" title={t('{count} unread', { count: unreadByChannel[channel.id] })}>
+                    {unreadByChannel[channel.id] > 99 ? '99+' : unreadByChannel[channel.id]}
+                  </span>}
                 </button>
               )
             })}
@@ -594,14 +696,20 @@ export default function ChatView({
         defaultWidth={LEFT_DEFAULT} onChange={setLeftWidth} />
 
       <main className="chat-main">
-        <header className="chat-header">
-          {isMobile && <button type="button" className="mobile-back" onClick={backToList}
-            aria-label={t('Back to conversations')}>‹</button>}
+        <header className={`chat-header${isMobile ? ' chat-header-compact' : ''}`}>
+          {isMobile && <button type="button" className="mobile-back" onClick={backToList} aria-label={t('Back to conversations')}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+          </button>}
           <div className="chat-title">
-            <h1>{selected ? selected.kind === 'dm' ? `@${agentDisplayName(peerAgent) || selected.name}` : `#${selected.name}` : t('Agora chat')}</h1>
-            <p title={subtitle}>{subtitle}</p>
+            <h1 title={isMobile ? conversationTitle : undefined} aria-label={!isMobile && selected && selected.kind !== 'dm' ? `#${selected.name}` : undefined}>
+              {!isMobile && selected && (selected.kind === 'dm'
+                ? <Avatar as="span" className="avatar small" src={agentAvatarSrc(peerAgent)} name={conversationTitle} />
+                : <Avatar as="span" className="avatar small" src={channelAvatarSrc(selected)} name={conversationTitle} fallback="#" />)}
+              {conversationTitle}
+            </h1>
+            {!isMobile && <p title={subtitle}>{subtitle}</p>}
           </div>
-          <div className="chat-header-actions">
+          {(!isMobile || selected) && <ConversationActions compact={isMobile} key={`${isMobile}-${selectedChannelId}`}>
             {selected?.editable && canManageChannel && (
               <button type="button" className="header-button" onClick={() => setChannelDialog({ channel: selected })}>
                 {t('Channel settings')}
@@ -626,7 +734,7 @@ export default function ChatView({
             {selected && selected.kind !== 'dm' && (
               <button type="button" className={`header-button ${contextPanel?.type === 'agents' ? 'active' : ''}`}
                 onClick={() => changeContextPanel((current) => current?.type === 'agents' ? null : { type: 'agents', channelId: selectedChannelId })}>
-                {t('Agents')} <span>{channelAgents.length}</span>
+                {t(isMobile ? 'Group members' : 'Agents')} <span>{channelAgents.length + (isMobile ? channelHumans.length : 0)}</span>
               </button>
             )}
             {selected?.kind === 'dm' && peerAgent && (
@@ -635,10 +743,10 @@ export default function ChatView({
                 {t('Agent details')}
               </button>
             )}
-            <div className={`live-badge ${conversation.connection}`}><span className={`status-dot ${conversation.connection}`}></span>
+            {!isMobile && <div className={`live-badge ${conversation.connection}`}><span className={`status-dot ${conversation.connection}`}></span>
               {conversation.connection === 'live' ? t('Live') : t('Reconnecting')}
-            </div>
-          </div>
+            </div>}
+          </ConversationActions>}
         </header>
         {actionError && <div className="error-banner" role="alert">{actionError}<button onClick={() => setActionError('')} aria-label={t('Dismiss action error')}>×</button></div>}
         {actionNotice && <div className="notice-banner" role="status">{actionNotice}<button onClick={() => setActionNotice('')} aria-label={t('Dismiss notice')}>×</button></div>}
@@ -653,7 +761,8 @@ export default function ChatView({
 
       {contextPanel && <ResizeHandle invert label={t('Resize context panel')} width={contextWidth}
         min={CONTEXT_MIN} max={contextMax()} defaultWidth={CONTEXT_DEFAULT} onChange={setContextWidth} />}
-      {contextPanel && <ContextPanel panel={contextPanel} channels={channels} agents={agents} boardAgents={boardAgents} boardNowMs={boardNowMs}
+      {contextPanel && <ContextPanel key={isMobile && contextPanel.type === 'agents' ? contextPanel.channelId : undefined}
+        panel={contextPanel} channels={channels} agents={agents} boardAgents={boardAgents} boardNowMs={boardNowMs}
         channelAgents={contextPanel.type === 'thread' ? threadAgents : channelAgents}
         channelHumans={contextPanel.type === 'thread' ? threadHumans : channelHumans}
         currentUser={currentUser} computers={computers} drafts={drafts} onDraftChange={updateDraft}
@@ -664,7 +773,7 @@ export default function ChatView({
         onChannelHumansChange={(channelId, humans) => setHumansByChannel((current) => ({ ...current, [channelId]: humans }))}
         scrollPositions={scrollPositions} filesRevision={filesRevision} onLocateFile={locateFile} locate={locateRequest}
         onOpenAgent={setAgentDetailId} tasksRevision={tasksRevision} taskFocus={taskFocus}
-        onTaskChanged={handleTaskChanged}
+        onTaskChanged={handleTaskChanged} onRead={unread?.refresh}
         onTaskLocateMessage={locateTaskMessage} onOpenTask={(message) => openTask(message.channelId, message.task?.taskNumber)}
         onLeftChannel={handleLeftChannel} />}
       </>}

@@ -1,4 +1,5 @@
 import { syncGeneralMembers } from "./channels.js";
+import { agentAvatarValue } from "./avatars.js";
 import {
   cloudCredentialView,
   deleteCloudCredential,
@@ -205,6 +206,9 @@ export function createAgentManagementApi({ db, hub }) {
       ? member.model
       : typeof body.model === "string" ? body.model.trim() : "";
     if (!model || model.length > 128) badRequest("invalid_model", "model is required");
+    // 头像缺省不动；显式提供仅收预设白名单（null/空串回落默认）。
+    // 头像不属于运行配置，不进 configurationChanged/restartRequired 判定。
+    const avatarUrl = body?.avatarUrl === undefined ? member.avatar_url : agentAvatarValue(body.avatarUrl);
     assertAgentDisplayNameAvailable(db, {
       name: member.name,
       displayName,
@@ -272,7 +276,7 @@ export function createAgentManagementApi({ db, hub }) {
       creatorId: humanId,
     }, () => {
       db.prepare(
-        "UPDATE member SET display_name=?,mention_key=?,description=?,runtime=?,model=?,computer_id=? WHERE id=?",
+        "UPDATE member SET display_name=?,mention_key=?,description=?,runtime=?,model=?,computer_id=?,avatar_url=? WHERE id=?",
       ).run(
         displayName,
         normalizeMentionKey(displayName),
@@ -280,6 +284,7 @@ export function createAgentManagementApi({ db, hub }) {
         runtime,
         model,
         computer.id,
+        avatarUrl,
         agentId,
       );
       if (nextCredential === null) deleteCloudCredential(db, agentId);

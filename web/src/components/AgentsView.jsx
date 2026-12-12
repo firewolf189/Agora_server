@@ -1,15 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { withToken } from '../authToken.js'
-import { machineRows, versionNewer, upgradeState } from '../machines.js'
+import { isHostedMachine, machineRows, versionNewer, upgradeState } from '../machines.js'
 import UpgradeProgressSteps from './UpgradeProgressSteps.jsx'
 import { agentDisplayName, agentPresence } from '../presence.js'
 import { activitySubtitle } from '../activityFormat.js'
 import { runtimeLabel } from '../runtimes.js'
 import { useI18n } from '../i18n.jsx'
-import { watchSSE } from '../sse.js'
+import { watchSSE, createReconnectBackoff } from '../sse.js'
 import AddAgentDialog from './AddAgentDialog.jsx'
 import RemindersPanel from './RemindersPanel.jsx'
+import Avatar from './Avatar.jsx'
+import { agentAvatarSrc, machineAvatarSrc } from '../avatars.js'
 
 function formatTime(value, language, t) {
   if (!value) return t('Never')
@@ -25,13 +27,18 @@ function machineLabel(machine, t) {
 
 // 升级进度步骤清单见 UpgradeProgressSteps（与 MachinesView 卡片共用）。
 
-export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onServerEvent, autoOpenCreate = false, onCreateConsumed, boardAgents = [] }) {
+export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onServerEvent, autoOpenCreate = false, onCreateConsumed, boardAgents = [], mobileHeader, onViewMachines }) {
   const { language, t } = useI18n()
-  const machines = machineRows(agents, computers)
+  const allMachines = machineRows(agents, computers)
+  const machines = allMachines.filter((machine) => !isHostedMachine(machine))
+  const hostedAgents = allMachines.filter(isHostedMachine).flatMap((machine) => machine.agents)
+  const compact = Boolean(mobileHeader)
+  const creationMachines = compact
+    ? machines.filter((computer) => computer.runtimes?.length && computer.status !== 'waiting_attach')
+    : machines
+  const canCreate = creationMachines.length > 0
   const [selection, setSelection] = useState(null)
-  // Arriving via the sidebar "+" shortcut mounts this view with the create
-  // dialog already open (only when a machine exists to host the agent).
-  const [dialog, setDialog] = useState(autoOpenCreate && machines.length ? 'agent' : null)
+  const [dialog, setDialog] = useState(autoOpenCreate && canCreate ? 'agent' : null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -40,25 +47,34 @@ export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onS
   const [upgrades, setUpgrades] = useState({})
   // watchdog 判定 SSE 僵尸后递增以重建连接。
   const [sseKey, setSseKey] = useState(0)
+  // 重建退避状态：服务端吃紧时避免「判死→立即重建」自激。
+  const reconnect = useRef(createReconnectBackoff())
   const selectedAgent = selection?.type === 'agent'
     ? agents.find((agent) => agent.id === selection.id) || null
     : null
   const selectedMachine = selectedAgent
-    ? machines.find((machine) => machine.id === selectedAgent.computerId) || null
+    ? allMachines.find((machine) => machine.id === selectedAgent.computerId) || null
     : selection?.type === 'machine'
       ? machines.find((machine) => machine.id === selection.id) || null
       : machines[0] || null
   const selectedPresence = selectedAgent ? agentPresence(selectedAgent) : null
   const selectedBoardAgent = selectedAgent ? boardAgents.find((item) => item.id === selectedAgent.id) || null : null
 
-  // Clear the one-shot pending flag so later visits don't re-open the dialog.
+  const [showMachineHint, setShowMachineHint] = useState(false)
   useEffect(() => {
-    if (autoOpenCreate) onCreateConsumed?.()
-  }, [autoOpenCreate, onCreateConsumed])
+    if (!autoOpenCreate) return
+    if (canCreate) setDialog('agent')
+    else if (compact) setShowMachineHint(true)
+    onCreateConsumed?.()
+  }, [autoOpenCreate, canCreate, compact, onCreateConsumed])
 
   useEffect(() => {
     const source = new EventSource(withToken('/api/events'))
-    source.onopen = () => setEventsLive(true)
+    let reconnectTimer = null
+    source.onopen = () => {
+      reconnect.current.reset()
+      setEventsLive(true)
+    }
     source.onerror = () => setEventsLive(false)
     for (const type of ['agent.status', 'agent.activity', 'machine.status']) {
       source.addEventListener(type, (event) => onServerEvent(type, JSON.parse(event.data)))
@@ -69,7 +85,13 @@ export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onS
       const payload = JSON.parse(event.data)
       if (payload?.machineId) setUpgrades((current) => ({ ...current, [payload.machineId]: payload }))
     })
-    return watchSSE(source, () => setSseKey((key) => key + 1))
+    const stopWatch = watchSSE(source, () => {
+      reconnectTimer = setTimeout(() => setSseKey((key) => key + 1), reconnect.current.next())
+    })
+    return () => {
+      if (reconnectTimer) clearTimeout(reconnectTimer)
+      stopWatch()
+    }
   }, [onServerEvent, sseKey])
 
   async function refresh() {
@@ -172,19 +194,40 @@ export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onS
   }
 
   return (
-    <main className="agents-view">
-      <header className="resource-page-header">
+    <main className={`agents-view${compact ? ' mobile-inventory' : ''}`}>
+      {compact ? (selectedAgent ? (
+        <button type="button" className="mobile-resource-back text-button" onClick={() => setSelection(null)}>
+          <span aria-hidden="true">‹</span> {t('Back to Agents')}
+        </button>
+      ) : mobileHeader) : <header className="resource-page-header">
         <div><span className="eyebrow">{t('Compute inventory')}</span><h1>{t('Agents')}</h1>
           <p>{t('Machines, runtimes, and the agents that run on them.')}</p></div>
         <div className="resource-page-actions">
           <span className="resource-live"><span className={`status-dot ${eventsLive ? 'live' : 'reconnecting'}`}></span>{eventsLive ? t('Live updates') : t('Polling updates')}</span>
           <button type="button" className="primary-action" data-tour="agent-add" onClick={() => setDialog('agent')} disabled={!machines.length}>{t('Add agent')}</button>
         </div>
-      </header>
+      </header>}
+      {compact && !canCreate && (showMachineHint || !agents.length) && <div className="mobile-resource-hint" role="status">
+        <span>{t('No machine available for a new agent. Add a machine or finish binding one in Machines.')}</span>
+        <button type="button" className="text-button" onClick={onViewMachines}>{t('Open Machines')}</button>
+      </div>}
       {error && <div className="error-banner resource-error" role="alert">{error}<button type="button" onClick={() => setError('')} aria-label={t('Dismiss resource error')}>×</button></div>}
       {notice && <div className="resource-notice" role="status">{notice}<button type="button" onClick={() => setNotice('')} aria-label={t('Dismiss resource notice')}>×</button></div>}
-      <div className="resource-workspace">
-        <aside className="resource-tree-panel">
+      {compact && !selectedAgent ? <section className="mobile-inventory-list" aria-label={t('Agents')}>
+        {agents.map((agent) => {
+          const machine = machines.find((item) => item.id === (agent.computerId || 'local'))
+          const presence = agentPresence(agent)
+          return <button className="mobile-flat-row" type="button" key={agent.id}
+            onClick={() => { setSelection({ type: 'agent', id: agent.id }); setNotice(''); setError('') }}>
+            <Avatar as="span" className="avatar" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />
+            <span className="mobile-row-text"><strong>{agentDisplayName(agent)}</strong><small>{machine?.displayName || agent.computerName || machine?.name || t('Unassigned')}</small></span>
+            <span className={`agent-state ${presence.tone}`}>{t(presence.label)}</span>
+            <span className="mobile-row-chevron" aria-hidden="true" />
+          </button>
+        })}
+        {!agents.length && <p className="empty-nav">{t('No agents yet')}</p>}
+      </section> : <div className="resource-workspace">
+        {!compact && <aside className="resource-tree-panel">
           <div className="resource-tree-heading"><span>{t('Machines')}</span><b>{machines.length}</b></div>
           <div className="resource-tree" aria-label={t('Machine and agent resources')}>
             {machines.map((machine) => (
@@ -192,6 +235,7 @@ export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onS
                 <button type="button" className={`resource-machine-row ${!selectedAgent && selectedMachine?.id === machine.id ? 'selected' : ''}`}
                   onClick={() => { setSelection({ type: 'machine', id: machine.id }); setNotice(''); setError('') }}>
                   <span className={`status-dot ${machine.online ? 'active' : machine.status === 'connecting' ? 'connecting' : 'offline'}`}></span>
+                  <Avatar as="span" className="avatar" src={machineAvatarSrc(machine)} name={machine.displayName || machine.name} />
                   <span><strong>{machine.displayName || machine.name}</strong><small>{machine.runtimes?.map(runtimeLabel).join(' · ') || machineLabel(machine, t)}</small></span>
                   <b>{machine.agents.length}</b>
                 </button>
@@ -202,7 +246,8 @@ export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onS
                       <button type="button" key={agent.id} className={`resource-agent-row ${selectedAgent?.id === agent.id ? 'selected' : ''}`}
                         onClick={() => { setSelection({ type: 'agent', id: agent.id }); setNotice(''); setError('') }}>
                         <span className="tree-branch" aria-hidden="true"></span><span className={`status-dot ${presence.tone}`}></span>
-                        <span><strong>@{agentDisplayName(agent)}</strong><small>{runtimeLabel(agent.runtime)} · {t(presence.label)}</small></span>
+                        <Avatar as="span" className="avatar" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />
+                        <span><strong>{agentDisplayName(agent)}</strong><small>{runtimeLabel(agent.runtime)} · {t(presence.label)}</small></span>
                       </button>
                     )
                   })}
@@ -211,14 +256,29 @@ export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onS
               </section>
             ))}
             {!machines.length && <div className="empty-state"><strong>{t('No machines yet')}</strong><span>{t('Add a machine to connect your first daemon.')}</span></div>}
+            {hostedAgents.length > 0 && <section className="resource-machine" aria-label={t('Agents')}>
+              <div className="resource-tree-heading"><span>{t('Agents')}</span><b>{hostedAgents.length}</b></div>
+              <div className="resource-agent-tree">
+                {hostedAgents.map((agent) => {
+                  const presence = agentPresence(agent)
+                  return <button type="button" key={agent.id} className={`resource-agent-row ${selectedAgent?.id === agent.id ? 'selected' : ''}`}
+                    onClick={() => { setSelection({ type: 'agent', id: agent.id }); setNotice(''); setError('') }}>
+                    <span className="tree-branch" aria-hidden="true" /><span className={`status-dot ${presence.tone}`} />
+                    <Avatar as="span" className="avatar" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />
+                    <span><strong>{agentDisplayName(agent)}</strong><small>{runtimeLabel(agent.runtime)} · {t(presence.label)}</small></span>
+                  </button>
+                })}
+              </div>
+            </section>}
           </div>
-        </aside>
+        </aside>}
 
         <section className="resource-details" aria-label={t('Resource details')}>
           {selectedAgent ? (
             <>
               <header className="resource-detail-header">
-                <div className="resource-identity"><span className="avatar agent-avatar">{agentDisplayName(selectedAgent).slice(0, 2).toUpperCase()}</span>
+                <div className="resource-identity"><Avatar as="span" className="avatar agent-avatar" src={agentAvatarSrc(selectedAgent)}
+                  name={agentDisplayName(selectedAgent)} fallback={agentDisplayName(selectedAgent).slice(0, 2).toUpperCase()} />
                   <div><span className="eyebrow">{t('Agent resource')}</span><h2>{agentDisplayName(selectedAgent)}</h2><p>{selectedMachine?.displayName || selectedAgent.computerName || selectedMachine?.name}</p></div></div>
                 <span className={`agent-state ${selectedPresence.tone}`}>{t(selectedPresence.label)}</span>
               </header>
@@ -254,7 +314,7 @@ export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onS
           ) : selectedMachine ? (
             <>
               <header className="resource-detail-header">
-                <div className="resource-identity"><span className="machine-glyph" aria-hidden="true">M</span>
+                <div className="resource-identity"><Avatar className="avatar" src={machineAvatarSrc(selectedMachine)} name={selectedMachine.displayName || selectedMachine.name} />
                   <div><span className="eyebrow">{t('Machine resource')}</span><h2>{selectedMachine.displayName || selectedMachine.name}</h2><p>{selectedMachine.hostname || t('Hostname not reported')}</p></div></div>
                 <span className={`machine-state ${selectedMachine.online ? 'online' : ''}`}>{machineLabel(selectedMachine, t)}</span>
               </header>
@@ -289,7 +349,7 @@ export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onS
                 </div></section>
                 <section className="detail-section"><h3>{t('Agents on this machine')} <span>{selectedMachine.agents.length}</span></h3><div className="machine-agent-list">
                   {selectedMachine.agents.map((agent) => <button type="button" key={agent.id} onClick={() => setSelection({ type: 'agent', id: agent.id })}>
-                    <span>@{agentDisplayName(agent)}</span><small>{runtimeLabel(agent.runtime)} · {t(agentPresence(agent).label)}</small>
+                    <span className="machine-agent-name"><Avatar as="span" className="avatar small" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />{agentDisplayName(agent)}</span><small>{runtimeLabel(agent.runtime)} · {t(agentPresence(agent).label)}</small>
                   </button>)}
                   {!selectedMachine.agents.length && <p>{t('Add an agent after this machine reports at least one runtime.')}</p>}
                 </div></section>
@@ -299,10 +359,11 @@ export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onS
             </>
           ) : <div className="empty-state"><strong>{t('Select a resource')}</strong><span>{t('Add a machine to begin.')}</span></div>}
         </section>
-      </div>
-      {dialog === 'agent' && <AddAgentDialog computers={machines} initialComputerId={selectedMachine?.id}
+      </div>}
+      {dialog === 'agent' && <AddAgentDialog computers={creationMachines} initialComputerId={compact ? undefined : selectedMachine?.id}
         onClose={() => setDialog(null)} onCreated={agentCreated} />}
-      {dialog === 'edit-agent' && selectedAgent && <AddAgentDialog computers={machines} agent={selectedAgent}
+      {dialog === 'edit-agent' && selectedAgent && <AddAgentDialog
+        computers={allMachines.filter((machine) => machine.id === selectedAgent.computerId || !isHostedMachine(machine))} agent={selectedAgent}
         onClose={() => setDialog(null)} onCreated={agentCreated} />}
     </main>
   )

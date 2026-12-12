@@ -1,4 +1,6 @@
 import AgentDetails from './AgentDetails.jsx'
+import Avatar from './Avatar.jsx'
+import { agentAvatarSrc } from '../avatars.js'
 import { agentDisplayName } from '../presence.js'
 import { useI18n } from '../i18n.jsx'
 
@@ -22,7 +24,7 @@ export default function AgentDetailDialog({
         <header className="dialog-header">
           <div>
             <h2 id="agent-detail-dialog-title">{t('Agent details')}</h2>
-            <p>{agent ? `@${agentDisplayName(agent)}` : t('Agent not found.')}</p>
+            <p>{agent ? <><Avatar as="span" className="avatar tiny" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />{agentDisplayName(agent)}</> : t('Agent not found.')}</p>
           </div>
           <button type="button" className="close-panel" onClick={onClose} aria-label={t('Close agent details')} autoFocus>×</button>
         </header>

@@ -1,14 +1,16 @@
 import { useState } from 'react'
-import { agentDisplayName, agentPresence } from '../presence.js'
+import { agentDisplayName } from '../presence.js'
 import { useI18n } from '../i18n.jsx'
+import Avatar from './Avatar.jsx'
+import { agentAvatarSrc, channelAvatarSrc } from '../avatars.js'
 
-const SEGMENT_KEY = 'agora-mobile-list-segment'
+const SEGMENT_KEY = 'agora-mobile-conversations-filter'
 
 function listTime(value, language) {
+  if (!value) return ''
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
-  const sameDay = date.toDateString() === new Date().toDateString()
-  return sameDay
+  return date.toDateString() === new Date().toDateString()
     ? date.toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' })
     : date.toLocaleDateString(language, { month: '2-digit', day: '2-digit' })
 }
@@ -17,85 +19,64 @@ function previewText(channel, t) {
   const last = channel?.lastMessage
   if (!last) return ''
   const body = last.preview || (last.attachmentCount ? t('Attachments') : '')
-  if (!body) return ''
-  return last.senderName ? `${last.senderName}: ${body}` : body
+  return body && last.senderName ? `${last.senderName}: ${body}` : body
 }
 
-// 手机端聊天首页：微信式会话列表。群聊/私信分段在外层切换，
-// 点击条目才进入聊天页；PC 端不渲染此组件。
-export default function ConversationList({
-  groups,
-  directEntries,
-  onSelect,
-  onOpenDm,
-  onCreateChannel,
-  onCreateAgent,
-}) {
+export default function ConversationList({ groups, directEntries, unreadCounts = {}, onSelect, onOpenDm, activitySummary }) {
   const { t, language } = useI18n()
-  const [segment, setSegment] = useState(() => (localStorage.getItem(SEGMENT_KEY) === 'dm' ? 'dm' : 'groups'))
+  const [query, setQuery] = useState('')
+  const [segment, setSegment] = useState(() => {
+    try {
+      const saved = localStorage.getItem(SEGMENT_KEY)
+      return saved === 'groups' || saved === 'dm' ? saved : 'all'
+    } catch { return 'all' }
+  })
+  const filters = [['all', t('All')], ['groups', t('Group chats')], ['dm', t('Direct messages')]]
+  const needle = query.trim().toLowerCase()
+  const entries = [
+    ...groups.map((channel) => ({ channel, name: channel.name, kind: 'groups' })),
+    ...directEntries.map(({ agent, channel }) => ({ agent, channel, name: agentDisplayName(agent), kind: 'dm' })),
+  ].filter(({ kind, name, agent }) => (segment === 'all' || kind === segment)
+    && (!needle || [name, agent?.name].some((value) => String(value || '').toLowerCase().includes(needle))))
+    .sort((a, b) => (Date.parse(b.channel?.lastMessage?.at) || 0) - (Date.parse(a.channel?.lastMessage?.at) || 0))
 
-  function switchSegment(next) {
+  function changeSegment(next) {
     setSegment(next)
-    localStorage.setItem(SEGMENT_KEY, next)
+    try { localStorage.setItem(SEGMENT_KEY, next) } catch { /* 仍可切换当前视图 */ }
   }
 
-  const entries = segment === 'groups' ? groups : directEntries
   return (
     <section className="conversation-list" aria-label={t('Conversations')}>
       <header className="conversation-list-header">
-        <div className="conversation-segments" role="tablist" aria-label={t('Conversations')}>
-          <button type="button" role="tab" aria-selected={segment === 'groups'}
-            className={segment === 'groups' ? 'selected' : ''} onClick={() => switchSegment('groups')}>
-            {t('Group chats')}
-          </button>
-          <button type="button" role="tab" aria-selected={segment === 'dm'}
-            className={segment === 'dm' ? 'selected' : ''} onClick={() => switchSegment('dm')}>
-            {t('Direct messages')}
-          </button>
+        <label className="conversation-search">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5" /><path d="m15 15 5 5" /></svg>
+          <input type="search" value={query} placeholder={t('Search conversations')} aria-label={t('Search conversations')}
+            onChange={(event) => setQuery(event.target.value)} />
+        </label>
+        {activitySummary}
+        <div className="conversation-segments" aria-label={t('Conversations')}>
+          {filters.map(([key, label]) => <button key={key} type="button" aria-pressed={segment === key}
+            className={segment === key ? 'selected' : ''} onClick={() => changeSegment(key)}>{label}</button>)}
         </div>
-        <button type="button" className="conversation-add"
-          onClick={segment === 'groups' ? onCreateChannel : onCreateAgent}
-          aria-label={segment === 'groups' ? t('Add channel') : t('Add agent')}>＋</button>
       </header>
       <div className="conversation-list-scroll">
-        {segment === 'groups' && groups.map((channel) => (
-          <button key={channel.id} type="button" className="conversation-item" onClick={() => onSelect(channel.id)}>
-            <span className="conversation-avatar group">#</span>
+        {entries.map(({ agent, channel, name, kind }) => {
+          const unread = unreadCounts[channel?.id] || 0
+          return <button key={channel?.id || `agent:${agent.id}`} type="button" className="conversation-item"
+            onClick={() => channel ? onSelect(channel.id) : onOpenDm(agent.id)}>
+            <Avatar as="span" className={`conversation-avatar ${kind === 'dm' ? 'dm' : 'group'}`}
+              src={agent ? agentAvatarSrc(agent) : channelAvatarSrc(channel)} name={name} fallback={agent ? undefined : '#'} />
             <span className="conversation-body">
-              <span className="conversation-name">{channel.name}</span>
-              <span className="conversation-preview">{previewText(channel, t)}</span>
+              <strong className="conversation-name">{name}</strong>
+              <span className="conversation-preview">{previewText(channel, t) || (!channel ? t('Start a direct message') : '')}</span>
             </span>
             <span className="conversation-meta">
-              <span className="conversation-time">{listTime(channel.lastMessage?.at, language)}</span>
-              <span className="channel-count" title={t('Members {count}', { count: channel.memberCount ?? 0 })}>
-                {channel.memberCount ?? channel.messageCount}
-              </span>
+              <time className="conversation-time">{listTime(channel?.lastMessage?.at, language)}</time>
+              {unread > 0 && <span className="channel-unread" aria-label={t('{count} unread', { count: unread })}>{unread > 99 ? '99+' : unread}</span>}
             </span>
           </button>
-        ))}
-        {segment === 'dm' && directEntries.map(({ agent, channel }) => {
-          const presence = agentPresence(agent)
-          const name = agentDisplayName(agent)
-          return (
-            <button key={agent.id} type="button" className="conversation-item"
-              onClick={() => (channel ? onSelect(channel.id) : onOpenDm(agent.id))}>
-              <span className="conversation-avatar dm">{name.slice(0, 1).toUpperCase()}</span>
-              <span className="conversation-body">
-                <span className="conversation-name">
-                  <span className={`status-dot ${presence.tone}`}></span>@{name}
-                </span>
-                <span className="conversation-preview">{previewText(channel, t)}</span>
-              </span>
-              <span className="conversation-meta">
-                <span className="conversation-time">{listTime(channel?.lastMessage?.at, language)}</span>
-                <span className="channel-count">{channel?.messageCount || 0}</span>
-              </span>
-            </button>
-          )
         })}
-        {!entries.length && (
-          <p className="empty-nav">{segment === 'groups' ? t('No channels yet') : t('Add an agent to start a direct message.')}</p>
-        )}
+        {!entries.length && <p className="empty-nav">{needle ? t('No matching conversations') : t('No conversations yet')}</p>}
       </div>
     </section>
   )

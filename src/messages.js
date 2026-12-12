@@ -8,6 +8,7 @@ const MESSAGE_SELECT = `
   SELECT m.*,
          s.name AS sender_name, s.display_name AS sender_display_name,
          s.kind AS sender_kind, s.runtime AS sender_runtime, s.model AS sender_model,
+         s.avatar_url AS sender_avatar_url,
          c.kind AS channel_kind, c.name AS db_channel_name, c.short_id,
          c.parent_channel_id, c.root_message_id AS channel_root_message_id,
          c.archived_at AS channel_archived_at,
@@ -42,6 +43,10 @@ export function appendMessage(db, spec) {
       if (!channel) throw new Error("channel not found");
       let content = String(spec.content ?? "");
       let mentionIds = spec.mentionIds;
+      // 人类的 @ 也写入 mentions_json（此前只存 Agent id），未读「@我」
+      // 需要精确匹配被提及的人；结构化 id 在服务端解析时仅作用于 Agent，
+      // 因此附加人类 id 不影响既有投递与路由语义。
+      let humanMentionIds = [];
       if (channel.kind !== "dm") {
         const normalized = normalizeMentions(
           content,
@@ -50,7 +55,9 @@ export function appendMessage(db, spec) {
         );
         content = normalized.content;
         mentionIds = normalized.mentionIds;
+        humanMentionIds = normalized.mention.humanIds;
       }
+      const storedMentionIds = [...new Set([...(mentionIds || []), ...humanMentionIds])];
       const seq = nextChannelSeq(db, spec.channelId);
       db.prepare(
         `INSERT INTO message
@@ -68,8 +75,8 @@ export function appendMessage(db, spec) {
         spec.rootMessageId || null,
         spec.clientRandomId || null,
         spec.idempotencyKey || null,
-        Array.isArray(spec.mentionIds) || (mentionIds?.length || 0) > 0
-          ? JSON.stringify(mentionIds)
+        Array.isArray(spec.mentionIds) || storedMentionIds.length > 0
+          ? JSON.stringify(storedMentionIds)
           : null,
         spec.awaitHuman ? 1 : 0,
         spec.createdAt || now(),
@@ -218,6 +225,7 @@ export function toEnvelope(row, db = null) {
     sender_name: row.sender_name,
     senderDescription: row.sender_display_name || null,
     sender_description: row.sender_display_name || null,
+    senderAvatarUrl: row.sender_avatar_url || null,
     channel_type: contractChannelType(row.channel_kind),
     channel_name: isThread ? row.short_id : row.db_channel_name,
     content: row.content,

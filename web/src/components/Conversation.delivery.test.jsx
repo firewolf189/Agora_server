@@ -65,7 +65,7 @@ describe('per-message delivery and recipient-selection collapse', () => {
 
     await user.click(screen.getByRole('button', { name: /Select an agent to answer/ }))
     expect(screen.getByText('No confident single recipient. Choose an agent:')).toBeInTheDocument()
-    expect(screen.getByText('@Coder')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Coder' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Collapse agent selection' }))
     expect(screen.queryByText('No confident single recipient. Choose an agent:')).not.toBeInTheDocument()
   })

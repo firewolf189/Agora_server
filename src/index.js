@@ -6,6 +6,7 @@ import { createActivityBoard } from "./activityBoard.js";
 import { createAgentApi } from "./agentApi.js";
 import { createAgentManagementApi } from "./agentManagementApi.js";
 import { createAttachmentStorage } from "./attachments.js";
+import { createAvatarStorage } from "./avatarStorage.js";
 import { bearerToken, createAuthApi, ensureAdminAccount, resolveDeviceSession, resolveSession } from "./auth.js";
 import { backfillThreadMembers, ensureGeneral } from "./channels.js";
 import { createComputerApi } from "./computerApi.js";
@@ -106,12 +107,15 @@ export function createApp({
     db, hub, mode: fanoutMode, defaultAgentName, maxAgentHops, routerMode, routerConfig, jevClient,
   });
   const attachmentStorage = createAttachmentStorage({ directory: attachmentDir, maxBytes: maxAttachmentBytes });
+  const avatarStorage = createAvatarStorage({
+    directory: process.env.AVATAR_DIR || path.join(path.dirname(attachmentDir), "avatars"),
+  });
   // Derived run-state transparency. Everything it reports is computed from the
   // database and the daemon's own activity frames; agents never self-report.
   const board = createActivityBoard({
     db, hub, refreshMs: activityBoardRefreshMs, thresholds: activityBoardThresholds,
   });
-  const humanApi = createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, attachmentStorage, board, releaseDir });
+  const humanApi = createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, attachmentStorage, avatarStorage, board, releaseDir });
   // 群聊邀请人类（/api/invites/*、/api/channels/:id/invites|leave、人类移除）：
   // 须先于 humanApi——agents 移除路由靠「非 account id 返回 false」区分。
   const inviteApi = createInviteApi({ db, hub, publicUrl });
@@ -121,6 +125,7 @@ export function createApp({
     } catch (error) {
       console.error("Attachment cleanup failed", error);
     }
+    avatarStorage.cleanupOrphans(db).catch((error) => console.error("Avatar cleanup failed", error));
   }, 60 * 60 * 1000);
   attachmentCleanup.unref();
   // Reminder 触发引擎：5s 扫描，启动立即补发停机期间错过的任务。
@@ -176,6 +181,7 @@ export function createApp({
   ]);
   function requiresSession(pathname, method) {
     if (!pathname.startsWith("/api/")) return false;
+    if ((method === "GET" || method === "HEAD") && /^\/api\/avatars\/[a-f0-9]{32}\.(?:png|jpg|webp)$/.test(pathname)) return false;
     if (PUBLIC_API_PATHS.has(pathname)) return false;
     // install.sh 是目标机 curl 自举入口（能力 URL，机器 id 不可猜），免登录。
     if (/^\/api\/computers\/[^/]+\/install\.sh$/.test(pathname)) return false;
@@ -216,7 +222,7 @@ export function createApp({
       }
       const isAttachmentUpload = req.method === "POST"
         && (url.pathname === "/internal/agent-api/upload" || url.pathname === "/api/attachments"
-          || url.pathname === "/api/admin/docs/assets");
+          || url.pathname === "/api/avatars" || url.pathname === "/api/admin/docs/assets");
       const rawBody = req.method === "GET" || req.method === "HEAD" || isAttachmentUpload
         ? "" : await readBody(req);
       for (const handler of handlers) {

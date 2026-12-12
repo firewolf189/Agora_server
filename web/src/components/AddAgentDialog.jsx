@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
+import { agentAvatarSrc, DEFAULT_AGENT_AVATAR_URL } from '../avatars.js'
 import { validUnicodeName } from '../nameRules.js'
 import { agentDisplayName } from '../presence.js'
 import { runtimeLabel } from '../runtimes.js'
 import { useI18n } from '../i18n.jsx'
+import Avatar from './Avatar.jsx'
+import AvatarPicker from './AvatarPicker.jsx'
 
 export default function AddAgentDialog({ computers, initialComputerId, agent = null, onClose, onCreated }) {
   const { t } = useI18n()
@@ -15,6 +18,7 @@ export default function AddAgentDialog({ computers, initialComputerId, agent = n
     name: agent?.name || '',
     displayName: agent ? agentDisplayName(agent) : '',
     description: agent?.description || '',
+    avatarUrl: agent?.avatarUrl || DEFAULT_AGENT_AVATAR_URL,
     computerId: firstComputer?.id || '',
     runtime: initialRuntime,
     model: agent?.model || '',
@@ -214,6 +218,7 @@ export default function AddAgentDialog({ computers, initialComputerId, agent = n
         body: JSON.stringify({
           displayName: draft.displayName.trim(),
           description: draft.description,
+          avatarUrl: draft.avatarUrl,
           computerId: draft.computerId,
           runtime: draft.runtime,
           model: draft.model.trim(),
@@ -249,6 +254,18 @@ export default function AddAgentDialog({ computers, initialComputerId, agent = n
   const cloudFailed = resultAgent?.runtime === 'cloudagent' && resultAgent?.lifecycleState === 'start_failed'
   const selectedModel = detection.models.find((model) => model.id === draft.model)
   const missingConfig = detection.status === 'missing_config' || detection.error === 'missing_config'
+  const qoderLoginHint = draft.runtime === 'qoder'
+    && !draft.model.trim()
+    && detection.models.length === 0
+    && (detection.status === 'no_models'
+      || detection.status === 'unsupported'
+      || (detection.status === 'error' && !['machine_offline', 'machine_disconnected'].includes(detection.error)))
+  // qoder 的模型列表来自 CLI 探测，值就是合法模型 id；用下拉框避免
+  // datalist 按已填的默认值（Auto）过滤、必须先删字才能选其他模型。
+  const qoderModelSelect = draft.runtime === 'qoder' && detection.models.length > 0
+  const modelOptions = qoderModelSelect && draft.model && !detection.models.some((model) => model.id === draft.model)
+    ? [{ id: draft.model, label: draft.model }, ...detection.models]
+    : detection.models
   const detectionMessage = detection.status === 'loading'
     ? t('Detecting models on this machine…')
     : detection.status === 'live'
@@ -303,9 +320,19 @@ export default function AddAgentDialog({ computers, initialComputerId, agent = n
             <textarea id="agent-description" data-tour="agent-description" value={draft.description} rows={6} maxLength={4000} required={!editing}
               onChange={(event) => update('description', event.target.value)}
               placeholder={t('Define this agent’s role, tasks, responsibility boundaries, and output requirements.')} />
+            <label>{t('Avatar')}</label>
+            <AvatarPicker value={draft.avatarUrl} onChange={(url) => update('avatarUrl', url)} />
+            <p className="field-help">{t('Choose a preset avatar or upload your own.')}</p>
             <label htmlFor="agent-model">{draft.runtime === 'fam' ? t('FAM Agent Code') : t('Model')}</label>
-            <input id="agent-model" data-tour="agent-model" value={draft.model} onChange={(event) => update('model', event.target.value)}
-              placeholder={draft.runtime === 'fam' ? 'cc_test' : 'provider/model'} maxLength={128} list="agent-model-options" autoComplete="off" required />
+            {qoderModelSelect ? (
+              <select id="agent-model" data-tour="agent-model" value={draft.model} required
+                onChange={(event) => update('model', event.target.value)}>
+                {modelOptions.map((model) => <option key={model.id} value={model.id}>{model.label || model.id}</option>)}
+              </select>
+            ) : (
+              <input id="agent-model" data-tour="agent-model" value={draft.model} onChange={(event) => update('model', event.target.value)}
+                placeholder={draft.runtime === 'fam' ? 'cc_test' : draft.runtime === 'qoder' ? 'Auto' : 'provider/model'} maxLength={128} list="agent-model-options" autoComplete="off" required />
+            )}
             <datalist id="agent-model-options">
               {detection.models.map((model) => <option key={model.id} value={model.id}
                 label={`${model.label || model.id}${model.verified === 'suggestion_only' ? ` · ${t('suggestion only')}` : ''}`} />)}
@@ -314,6 +341,7 @@ export default function AddAgentDialog({ computers, initialComputerId, agent = n
               <span>{detectionMessage}</span>
               {['error', 'unsupported', 'no_models', 'missing_config'].includes(detection.status) && <button type="button" onClick={retryDetection}>{t('Retry detection')}</button>}
             </div>
+            {qoderLoginHint && <p className="form-hint model-warning model-warning-strong">{t('No Qoder models were detected. If the Qoder CLI on this machine is not signed in, run `qoder login` there. It prints a one-time https://qoder.com/device/... sign-in page; open it in a browser to finish signing in (check with `qoder status`), then retry detection. You can also enter a model such as Auto manually.')}</p>}
             <p className="field-help">{draft.runtime === 'fam'
               ? t('Enter the agent_code (agent_id) of the target FAM agent.')
               : t('Runtime driver detection and launch readiness are separate. Search detected models or enter a custom provider/model.')}</p>
@@ -382,7 +410,7 @@ export default function AddAgentDialog({ computers, initialComputerId, agent = n
         ) : (
           <div className="creation-result">
             <span className={`status-dot ${resultAgent.started ? 'active' : resultAgent.lifecycleState === 'starting' ? 'connecting' : 'offline'}`}></span>
-            <h3>@{agentDisplayName(resultAgent)} {t('was created')}</h3>
+            <h3><Avatar as="span" className="avatar small" src={agentAvatarSrc(resultAgent)} name={agentDisplayName(resultAgent)} />{agentDisplayName(resultAgent)} {t('was created')}</h3>
             <p>{resultAgent.started
               ? t('The daemon acknowledged the start and the Agent is running.')
               : cloudStarting

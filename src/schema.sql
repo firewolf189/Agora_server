@@ -95,6 +95,7 @@ CREATE TABLE channel (
   kind              TEXT NOT NULL CHECK (kind IN ('public','private','dm','thread')),
   name              TEXT NOT NULL,
   description       TEXT,
+  avatar_url        TEXT,
   parent_channel_id TEXT,
   short_id          TEXT,
   root_message_id   TEXT,

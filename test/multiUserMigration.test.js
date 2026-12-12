@@ -57,7 +57,7 @@ test("version 15 databases gain accounts and tenant ownership without losing his
 
   migrate(db);
 
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 23);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 24);
   // 存量频道/Agent/机器归属回填为首个 admin；原 #ALL 固定 ID 不变；消息不丢。
   assert.equal(db.prepare("SELECT owner_id FROM channel WHERE id=?").get(legacyChannelId).owner_id, config.humanId);
   assert.equal(db.prepare("SELECT owner_id FROM channel WHERE id=?").get(GENERAL_CHANNEL_ID).owner_id, config.humanId);
@@ -76,6 +76,6 @@ test("version 15 databases gain accounts and tenant ownership without losing his
   db.prepare("INSERT INTO member (id,server_id,kind,name,creator_id,created_at) VALUES (?,?,?,?,?,?)")
     .run("tenant-agent", config.serverId, "agent", "legacy", "other-user", timestamp);
   migrate(db);
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 23);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 24);
   db.close();
 });

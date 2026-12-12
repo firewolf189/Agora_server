@@ -6,11 +6,12 @@ import DeviceApprovalsDialog from './DeviceApprovalsDialog.jsx'
 
 // Topbar account menu: identity, password change, device approvals, the admin
 // settings entry, and sign out.
-export default function UserMenu({ user, onLogout, onOpenSettings, onOpenOnboarding }) {
+export default function UserMenu({ user, onLogout, onOpenSettings, onOpenOnboarding, theme, onThemeChange }) {
   const { language, setLanguage, t } = useI18n()
   const [open, setOpen] = useState(false)
   // 语言二级菜单：点「语言」展开，选简体中文/English 后收起整个账号菜单。
   const [languageOpen, setLanguageOpen] = useState(false)
+  const [themeOpen, setThemeOpen] = useState(false)
   const [dialog, setDialog] = useState(null)
   const label = user?.displayName || user?.name || user?.username || ''
 
@@ -26,7 +27,7 @@ export default function UserMenu({ user, onLogout, onOpenSettings, onOpenOnboard
   return (
     <div className="user-menu">
       <button type="button" className="user-menu-trigger" aria-haspopup="menu" aria-expanded={open}
-        aria-label={t('Account menu')} onClick={() => { setOpen((value) => !value); setLanguageOpen(false) }}>
+        aria-label={t('Account menu')} onClick={() => { setOpen((value) => !value); setLanguageOpen(false); setThemeOpen(false) }}>
         <span className="user-menu-avatar" aria-hidden="true">{label.slice(0, 1).toUpperCase()}</span>
         <span className="user-menu-name">{label}</span>
       </button>
@@ -39,7 +40,7 @@ export default function UserMenu({ user, onLogout, onOpenSettings, onOpenOnboard
               <small>{user?.email || user?.username}</small>
             </div>
             {user?.role === 'admin' && (
-              <button type="button" role="menuitem" onClick={() => { setOpen(false); onOpenSettings() }}>{t('Settings')}</button>
+              <button type="button" role="menuitem" onClick={() => { setOpen(false); onOpenSettings() }}>{t('Management settings')}</button>
             )}
             <button type="button" role="menuitem" onClick={() => { setOpen(false); onOpenOnboarding?.() }}>{t('Getting started')}</button>
             <button type="button" role="menuitem" onClick={() => { setOpen(false); setDialog('devices') }}>{t('Device approvals')}</button>
@@ -63,6 +64,20 @@ export default function UserMenu({ user, onLogout, onOpenSettings, onOpenOnboard
                 ))}
               </div>
             )}
+            {onThemeChange && <>
+              <button type="button" role="menuitem" className="user-menu-language"
+                aria-haspopup="menu" aria-expanded={themeOpen} onClick={() => { setThemeOpen(!themeOpen); setLanguageOpen(false) }}>
+                {t('Display mode')} <span className="user-menu-language-arrow" aria-hidden="true">{themeOpen ? '▾' : '▸'}</span>
+              </button>
+              {themeOpen && <div className="user-menu-language-sub" role="menu" aria-label={t('Display mode')}>
+                {[[ 'warm', 'Warm Orange' ], [ 'dark', 'Midnight Black' ], [ 'blue', 'Tech Blue' ]].map(([key, label]) => (
+                  <button key={key} type="button" role="menuitemradio" aria-checked={theme === key}
+                    onClick={() => { onThemeChange(key); setThemeOpen(false); setOpen(false) }}>
+                    <span className="user-menu-language-check" aria-hidden="true">{theme === key ? '✓' : ''}</span>{t(label)}
+                  </button>
+                ))}
+              </div>}
+            </>}
             <button type="button" role="menuitem" className="user-menu-signout" onClick={signOut}>{t('Sign out')}</button>
           </div>
         </>

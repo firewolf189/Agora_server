@@ -11,6 +11,8 @@ import {
   MAX_MESSAGE_ATTACHMENTS,
   validateMessageAttachments,
 } from "./attachments.js";
+import { agentAvatarValue, channelAvatarValue } from "./avatars.js";
+import { unreadSummary, mentionHistory, markChannelRead } from "./unread.js";
 import {
   addChannelMember,
   ALL_CHANNEL_NAME,
@@ -148,6 +150,7 @@ function channelView(db, channel, humanId = config.humanId) {
     parentChannelId: channel.parent_channel_id || null,
     shortId: channel.short_id || null,
     rootMessageId: channel.root_message_id || null,
+    avatarUrl: channel.avatar_url || null,
     peer: peer ? publicMember(peer) : null,
     defaultAgentId: channel.default_agent_id || null,
     defaultAgent: channel.default_agent_id && getMemberById(db, channel.default_agent_id)
@@ -394,7 +397,7 @@ function computerResourceView(db, computer, runtime, publicUrl, latestVersion = 
   };
 }
 
-export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, attachmentStorage, board = null, releaseDir = config.releaseDir }) {
+export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, attachmentStorage, avatarStorage, board = null, releaseDir = config.releaseDir }) {
   const clients = new Set();
 
   function agentViews(humanId) {
@@ -738,6 +741,19 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
       return true;
     }
 
+    const avatarMatch = url.pathname.match(/^\/api\/avatars\/([a-f0-9]{32}\.(?:png|jpg|webp))$/);
+    if (avatarMatch && (req.method === "GET" || req.method === "HEAD")) {
+      await avatarStorage.serve(res, avatarMatch[1], { head: req.method === "HEAD" });
+      return true;
+    }
+
+    if (url.pathname === "/api/avatars" && req.method === "POST") {
+      if (!avatarStorage) requestError(503, "avatar_storage_unavailable", "avatar storage is unavailable");
+      const avatar = await avatarStorage.receive(req);
+      json(res, 201, { url: avatar.url, sizeBytes: avatar.sizeBytes });
+      return true;
+    }
+
     if (url.pathname === "/api/attachments" && req.method === "POST") {
       const received = await attachmentStorage.receive(req);
       try {
@@ -792,6 +808,25 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
       return true;
     }
 
+    if (url.pathname === "/api/unread" && req.method === "GET") {
+      json(res, 200, unreadSummary(db, humanId));
+      return true;
+    }
+    if (url.pathname === "/api/mentions" && req.method === "GET") {
+      json(res, 200, mentionHistory(db, humanId, {
+        limit: url.searchParams.get("limit"), offset: url.searchParams.get("offset"),
+      }));
+      return true;
+    }
+    const readMatch = url.pathname.match(/^\/api\/channels\/([^/]+)\/read$/);
+    if (readMatch && req.method === "POST") {
+      const channel = getChannelById(db, decodeURIComponent(readMatch[1]));
+      if (!channel || channel.archived_at) requestError(404, "channel_not_found", "channel does not exist");
+      assertChannelMember(db, channel.id, humanId);
+      json(res, 200, { ok: true, lastReadSeq: markChannelRead(db, humanId, channel.id, parseJson(rawBody)?.seq) });
+      return true;
+    }
+
     if (url.pathname === "/api/channels" && req.method === "POST") {
       const body = parseJson(rawBody);
       const name = normalizeChannelName(body?.name);
@@ -814,13 +849,14 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
       if (body?.defaultAgentId != null && !agentIds.includes(body.defaultAgentId)) {
         badRequest("invalid_channel_default_agent", "default agent must be included in agentIds");
       }
-      const channel = createChannel(db, {
-        kind: "public",
-        name,
-        description,
-        ownerId: humanId,
-        memberIds: [humanId, ...agentIds],
-        defaultAgentId: body?.defaultAgentId || null,
+      const avatarUrl = channelAvatarValue(body?.avatarUrl);
+      const channel = withTransaction(db, () => {
+        const created = createChannel(db, {
+          kind: "public", name, description, ownerId: humanId,
+          memberIds: [humanId, ...agentIds], defaultAgentId: body?.defaultAgentId || null,
+        });
+        if (avatarUrl) db.prepare("UPDATE channel SET avatar_url=? WHERE id=?").run(avatarUrl, created.id);
+        return created;
       });
       json(res, 201, { channel: channelView(db, channel, humanId) });
       return true;
@@ -854,8 +890,9 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
 
       const body = parseJson(rawBody);
       if (body?.name === undefined && body?.description === undefined
-        && body?.agentIds === undefined && body?.defaultAgentId === undefined) {
-        badRequest("channel_update_required", "name, description, agentIds, or defaultAgentId is required");
+        && body?.agentIds === undefined && body?.defaultAgentId === undefined
+        && body?.avatarUrl === undefined) {
+        badRequest("channel_update_required", "name, description, avatarUrl, agentIds, or defaultAgentId is required");
       }
       let name = channel.name;
       if (body.name !== undefined) {
@@ -869,12 +906,15 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
       const description = body.description === undefined
         ? channel.description
         : descriptionValue(body.description, 500);
+      const avatarUrl = body.avatarUrl === undefined ? channel.avatar_url : channelAvatarValue(body.avatarUrl);
       let agentIds = null;
+      const currentAgentIds = body.agentIds === undefined ? null : new Set(listChannelMembers(db, channel.id)
+        .filter((member) => member.kind === "agent").map((member) => member.id));
       if (body.agentIds !== undefined) {
         if (!Array.isArray(body.agentIds)) badRequest("invalid_channel_agents", "agentIds must be an array");
         agentIds = [...new Set(body.agentIds)];
         for (const agentId of agentIds) {
-          if (!ownAgent(db, agentId, humanId)) {
+          if (!currentAgentIds.has(agentId) && !ownAgent(db, agentId, humanId)) {
             badRequest("agent_not_found", "channel agents must be existing agents");
           }
         }
@@ -887,11 +927,10 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
         : defaultAgentId;
       let membershipChanged = false;
       withTransaction(db, () => {
-        db.prepare("UPDATE channel SET name=?,description=? WHERE id=?").run(name, description, channel.id);
+        db.prepare("UPDATE channel SET name=?,description=?,avatar_url=? WHERE id=?").run(name, description, avatarUrl || null, channel.id);
         if (agentIds) {
           const selected = new Set(agentIds);
-          const current = new Set(listChannelMembers(db, channel.id)
-            .filter((member) => member.kind === "agent").map((member) => member.id));
+          const current = currentAgentIds;
           for (const agentId of selected) {
             if (!current.has(agentId)) membershipChanged = setChannelAgentMembership(channel, agentId, true) || membershipChanged;
           }
@@ -1419,6 +1458,8 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
         ? body.displayName.trim()
         : name;
       if (displayName.length > 128) badRequest("invalid_display_name", "display name is too long");
+      // 头像仅收预设白名单；缺省默认 agora_logo2。
+      const avatarUrl = agentAvatarValue(body?.avatarUrl);
       // per-agent 云凭证（可选）：提供即校验；不提供则回退 env，缺失的
       // 报错下沉到 agent 启动（设计 D4）。
       const credentialInput = isCloudRuntime(runtime) && body?.cloudCredential !== undefined
@@ -1436,6 +1477,7 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
           creatorId: humanId,
           credentialKey: `sk_agent_${crypto.randomBytes(28).toString("hex")}`,
         });
+        db.prepare("UPDATE member SET avatar_url=? WHERE id=?").run(avatarUrl, created.id);
         syncGeneralMembers(db, humanId);
         if (credentialInput) saveCloudCredential(db, created.id, runtime, credentialInput);
         return created;
@@ -1544,6 +1586,8 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
         ? member.model
         : typeof body.model === "string" ? body.model.trim() : "";
       if (!model || model.length > 128) badRequest("invalid_model", "model is required");
+      // 头像缺省不动；显式提供仅收预设白名单（null/空串回落默认）。
+      const avatarUrl = body?.avatarUrl === undefined ? member.avatar_url : agentAvatarValue(body.avatarUrl);
       // 凭证变更：缺省不动；null 删除（回退 env）；对象逐字段合并（留空保持）。
       const existingCredential = getCloudCredential(db, member.id);
       let credentialChanged = false;
@@ -1577,7 +1621,7 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
         creatorId: humanId,
       }, () => {
         db.prepare(
-          "UPDATE member SET display_name=?,mention_key=?,description=?,runtime=?,model=?,computer_id=? WHERE id=?",
+          "UPDATE member SET display_name=?,mention_key=?,description=?,runtime=?,model=?,computer_id=?,avatar_url=? WHERE id=?",
         ).run(
           displayName,
           normalizeMentionKey(displayName),
@@ -1585,6 +1629,7 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
           runtime,
           model,
           computer.id,
+          avatarUrl,
           member.id,
         );
         if (nextCredential === null) deleteCloudCredential(db, member.id);

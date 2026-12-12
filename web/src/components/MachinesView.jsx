@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import AddMachineDialog from './AddMachineDialog.jsx'
 import { api } from '../api.js'
 import { withToken } from '../authToken.js'
@@ -7,9 +7,11 @@ import UpgradeProgressSteps from './UpgradeProgressSteps.jsx'
 import { runtimeLabel } from '../runtimes.js'
 import { useI18n } from '../i18n.jsx'
 import { copyText as copyToClipboard } from '../clipboard.js'
-import { watchSSE } from '../sse.js'
+import { watchSSE, createReconnectBackoff } from '../sse.js'
+import Avatar from './Avatar.jsx'
+import { machineAvatarSrc } from '../avatars.js'
 
-function MachineDialog({ machine, onClose, onSave, onDelete }) {
+function MachineDialog({ machine, onClose, onSave, onDelete, extra }) {
   const { t } = useI18n()
   const [name, setName] = useState(machine.name)
   const [displayName, setDisplayName] = useState(machine.displayName || machine.name)
@@ -64,7 +66,7 @@ function MachineDialog({ machine, onClose, onSave, onDelete }) {
   }}>
     <section className="resource-dialog machine-modal" role="dialog" aria-modal="true" aria-labelledby="machine-dialog-title">
       <header className="dialog-header">
-        <div><p className="eyebrow">{t('Machine management')}</p><h2 id="machine-dialog-title">{machine.displayName || machine.name}</h2></div>
+        <div><p className="eyebrow">{t('Machine management')}</p><h2 id="machine-dialog-title"><Avatar as="span" className="avatar small" src={machineAvatarSrc(machine)} name={machine.displayName || machine.name} />{machine.displayName || machine.name}</h2></div>
         <button type="button" className="close-panel" onClick={onClose} aria-label={t('Close')}>×</button>
       </header>
       <div className="resource-form agent-form">
@@ -88,21 +90,24 @@ function MachineDialog({ machine, onClose, onSave, onDelete }) {
   }}>
     <section className="resource-dialog machine-modal" role="dialog" aria-modal="true" aria-labelledby="machine-dialog-title">
       <header className="dialog-header">
-        <div><p className="eyebrow">{t('Machine management')}</p><h2 id="machine-dialog-title">{machine.displayName || machine.name}</h2></div>
+        <div><p className="eyebrow">{t('Machine management')}</p><h2 id="machine-dialog-title"><Avatar as="span" className="avatar small" src={machineAvatarSrc(machine)} name={machine.displayName || machine.name} />{machine.displayName || machine.name}</h2></div>
         <button type="button" className="close-panel" onClick={onClose} disabled={busy} aria-label={t('Close')}>×</button>
       </header>
       <form className="resource-form agent-form" onSubmit={save}>
         <p><span className={`machine-state ${machine.status}`}>{t(machineLabel(machine, t))}</span></p>
+        {extra}
         <label>{t('Display name')}<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={128} required /></label>
         <label>{t('Binding name')}<input value={name} onChange={(event) => setName(event.target.value)} disabled={machine.status !== 'waiting_attach'} required /></label>
         {machine.status !== 'waiting_attach' && <p className="form-hint">{t('The binding name and machine ID stay stable after attachment. Edit the display name instead.')}</p>}
         <dl className="machine-details">
           <div><dt>{t('Machine ID')}</dt><dd className="machine-id-value">{machine.id}</dd></div>
-          <div><dt>{t('agora-computer version')}</dt><dd>{machine.daemonVersion || t('Not reported')}
-            {upgradeState(machine).available && <span className="upgrade-alert inline" role="status">{t('agora-computer upgrade available: {version}', { version: machine.latestVersion })}</span>}
-            {upgradeState(machine).latest && <span className="upgrade-latest">{t('Up to date')}</span>}
-          </dd></div>
-          <div><dt>{t('Hostname')}</dt><dd>{machine.hostname || t('Not reported')}</dd></div>
+          {!machine.serverManaged && <>
+            <div><dt>{t('agora-computer version')}</dt><dd>{machine.daemonVersion || t('Not reported')}
+              {upgradeState(machine).available && <span className="upgrade-alert inline" role="status">{t('agora-computer upgrade available: {version}', { version: machine.latestVersion })}</span>}
+              {upgradeState(machine).latest && <span className="upgrade-latest">{t('Up to date')}</span>}
+            </dd></div>
+            <div><dt>{t('Hostname')}</dt><dd>{machine.hostname || t('Not reported')}</dd></div>
+          </>}
           <div><dt>{t('Runtime drivers detected')}</dt><dd>{machine.runtimes?.map(runtimeLabel).join(', ') || t('None reported')}</dd></div>
           <div><dt>{t('Agents')}</dt><dd>{machine.agentCount || 0}</dd></div>
         </dl>
@@ -139,7 +144,7 @@ function MachineDialog({ machine, onClose, onSave, onDelete }) {
   </div>
 }
 
-export function MachinesView({ machines, onCreate, onUpdate, onDelete, onViewAgents, onServerEvent, autoOpenCreate = false, onCreateConsumed }) {
+export function MachinesView({ machines, onCreate, onUpdate, onDelete, onViewAgents, onServerEvent, autoOpenCreate = false, onCreateConsumed, mobileHeader }) {
   const { t } = useI18n()
   // Arriving via the sidebar "+" shortcut mounts this view with the add
   // dialog already open.
@@ -152,11 +157,14 @@ export function MachinesView({ machines, onCreate, onUpdate, onDelete, onViewAge
   const [busyUpgrade, setBusyUpgrade] = useState('')
   // watchdog 判定 SSE 僵尸后递增以重建连接。
   const [sseKey, setSseKey] = useState(0)
+  // 重建退避状态：服务端吃紧时避免「判死→立即重建」自激。
+  const reconnect = useRef(createReconnectBackoff())
   const selected = machines.find((machine) => machine.id === selectedId) || null
 
-  // Clear the one-shot pending flag so later visits don't re-open the dialog.
   useEffect(() => {
-    if (autoOpenCreate) onCreateConsumed?.()
+    if (!autoOpenCreate) return
+    setAdding(true)
+    onCreateConsumed?.()
   }, [autoOpenCreate, onCreateConsumed])
 
   useEffect(() => {
@@ -183,13 +191,21 @@ export function MachinesView({ machines, onCreate, onUpdate, onDelete, onViewAge
   }, [machines])
 
   useEffect(() => {
+    let reconnectTimer = null
     const source = new EventSource(withToken('/api/events'))
+    source.onopen = () => reconnect.current.reset()
     source.addEventListener('machine.status', (event) => onServerEvent('machine.status', JSON.parse(event.data)))
     source.addEventListener('machine.upgrade', (event) => {
       const payload = JSON.parse(event.data)
       if (payload?.machineId) setUpgrades((current) => ({ ...current, [payload.machineId]: payload }))
     })
-    return watchSSE(source, () => setSseKey((key) => key + 1))
+    const stopWatch = watchSSE(source, () => {
+      reconnectTimer = setTimeout(() => setSseKey((key) => key + 1), reconnect.current.next())
+    })
+    return () => {
+      if (reconnectTimer) clearTimeout(reconnectTimer)
+      stopWatch()
+    }
   }, [onServerEvent, sseKey])
 
   // 卡片红色升级徽标即按钮：点击直接下发升级（与 AgentsView 详情卡同一端点）。
@@ -230,65 +246,95 @@ export function MachinesView({ machines, onCreate, onUpdate, onDelete, onViewAge
     setSelectedId(null)
   }
 
-  return <main className="agents-view machines-view">
-    <header className="resource-page-header"><div><p className="eyebrow">MAP</p><h1>{t('Machines')}</h1><p>{t('Bind computers, inspect daemon status, and manage server-side machine records.')}</p></div><button className="primary-action" data-tour="machine-add" onClick={() => setAdding(true)}>{t('Add machine')}</button></header>
-    <p className="resource-note">{t('Deleting a machine removes its server record and credentials. It never deletes the remote daemon, workspaces, or session files.')}</p>
+  function renderUpgrade(machine) {
+    const state = upgrades[machine.id]
+    if (state?.phase === 'progress') return <UpgradeProgressSteps state={state} t={t} />
+    // daemon 重连上报的新版本优先于超时或成功提示。
+    if (state?.phase === 'done' && !state.ok) {
+      if (machine.latestVersion && machine.daemonVersion === machine.latestVersion) return null
+      return <>
+        <UpgradeProgressSteps state={state} t={t} />
+        {machine.latestVersion && upgradeAction(machine, t('Retry upgrade to {version}', { version: machine.latestVersion }))}
+      </>
+    }
+    if (state?.phase === 'done' && state.ok) {
+      const version = state.newVersion || state.version
+      if (version && machine.daemonVersion !== version) {
+        return <p className="upgrade-latest" role="status">{t('Upgrade succeeded: {version}', { version })}</p>
+      }
+      // 升级成功后发布源又放出更高版本：daemonVersion 已追平快照版本，但 latestVersion 更新，
+      // 仍应展示升级按钮，不能被旧的 done/ok 快照提前 return null 压掉
+      // （否则刚升到旧版的机器看不到可升级到更新版本，直到服务端重启清掉快照）。
+      if (upgradeState(machine).available) {
+        return upgradeAction(machine, t('agora-computer upgrade available: {version}', { version: machine.latestVersion }))
+      }
+      return null
+    }
+    return upgradeState(machine).available
+      ? upgradeAction(machine, t('agora-computer upgrade available: {version}', { version: machine.latestVersion })) : null
+  }
+
+  function upgradeAction(machine, label) {
+    if (!machine.ready) return <p className="upgrade-alert" role="status" title={t('Upgrade requires the machine to be online.')}>{label}</p>
+    return <button type="button" className="upgrade-alert upgrade-action" onClick={() => upgradeMachine(machine)} disabled={Boolean(busyUpgrade)}>
+      {busyUpgrade === machine.id ? t('Upgrading…') : label}
+    </button>
+  }
+
+  return <main className={`agents-view machines-view${mobileHeader ? ' mobile-inventory' : ''}`}>
+    {mobileHeader || <>
+      <header className="resource-page-header"><div><p className="eyebrow">MAP</p><h1>{t('Machines')}</h1><p>{t('Bind computers, inspect daemon status, and manage server-side machine records.')}</p></div><button className="primary-action" data-tour="machine-add" onClick={() => setAdding(true)}>{t('Add machine')}</button></header>
+      <p className="resource-note">{t('Deleting a machine removes its server record and credentials. It never deletes the remote daemon, workspaces, or session files.')}</p>
+    </>}
     {notice && <p className="form-success" role="status">{notice}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
-    <div className="machine-grid">
-      {machines.map((machine) => <article className="machine-card" key={machine.id}>
-        <header><div><h2>{machine.displayName || machine.name}</h2><code>{machine.name}</code></div><span className={`machine-state ${machine.status}`}>{t(machineLabel(machine, t))}</span></header>
-        {(() => {
-          const state = upgrades[machine.id]
-          if (state?.phase === 'progress') {
-            return <UpgradeProgressSteps state={state} t={t} />
-          }
-          // 版本是最终事实：服务端干等超时（upgrade_timeout）但客户端后台装完、
-          // daemon 重连追平版本时，失败红字功成身退，避免「实际已成功却常驻报错」。
-          if (state?.phase === 'done' && !state.ok) {
-            if (machine.latestVersion && machine.daemonVersion === machine.latestVersion) return null
-            const retryLabel = t('Retry upgrade to {version}', { version: machine.latestVersion })
-            // 失败终态必须给重试入口，否则用户被永久卡在红字上无法再升级。
-            // 与首升同一门禁：在线可点、离线只提醒；无发布源时不渲染重试。
-            return <>
-              <UpgradeProgressSteps state={state} t={t} />
-              {machine.latestVersion && (machine.ready
-                ? <button type="button" className="upgrade-alert upgrade-action" onClick={() => upgradeMachine(machine)} disabled={Boolean(busyUpgrade)}>
-                    {busyUpgrade === machine.id ? t('Upgrading…') : retryLabel}
-                  </button>
-                : <p className="upgrade-alert" role="status" title={t('Upgrade requires the machine to be online.')}>{retryLabel}</p>)}
-            </>
-          }
-          if (state?.phase === 'done' && state.ok) {
-            const version = state.newVersion || state.version
-            // daemon 重启上报新版本后版本行自带「已是最新」，成功提示功成身退。
-            if (version && machine.daemonVersion !== version) return <p className="upgrade-latest" role="status">{t('Upgrade succeeded: {version}', { version })}</p>
-            return null
-          }
-          if (!upgradeState(machine).available) return null
-          const label = t('agora-computer upgrade available: {version}', { version: machine.latestVersion })
-          if (!machine.ready) return <p className="upgrade-alert" role="status" title={t('Upgrade requires the machine to be online.')}>{label}</p>
-          return <button type="button" className="upgrade-alert upgrade-action" onClick={() => upgradeMachine(machine)} disabled={Boolean(busyUpgrade)}>
-            {busyUpgrade === machine.id ? t('Upgrading…') : label}
-          </button>
-        })()}
-        <p>{machine.hostname || t('Hostname not reported')}</p>
-        <p>{t('agora-computer version')}: {machine.daemonVersion || t('Not reported')}{upgradeState(machine).latest && <span className="upgrade-latest"> · {t('Up to date')}</span>}</p>
-        <p>{machine.runtimes?.length ? machine.runtimes.map(runtimeLabel).join(' · ') : t('No Runtime drivers reported')}</p>
+    {mobileHeader ? <section className="mobile-inventory-list" aria-label={t('Machines')}>
+      {machines.map((machine) => {
+        const managed = machine.isCloud || machine.serverManaged
+        const Row = managed ? 'div' : 'button'
+        return <Row key={machine.id} className="mobile-flat-row" {...(!managed && { type: 'button', onClick: () => setSelectedId(machine.id) })}>
+          <Avatar as="span" className="avatar" src={machineAvatarSrc(machine)} name={machine.displayName || machine.name} />
+          <span className="mobile-row-text"><strong>{machine.displayName || machine.name}</strong><small>{t('{count} Agents', { count: machine.agentCount || 0 })}</small></span>
+          <span className={`machine-state ${machine.status}`}>{machine.status === 'waiting_attach' ? t('Pending binding') : machineLabel(machine, t)}</span>
+          {!managed && <span className="mobile-row-chevron" aria-hidden="true" />}
+        </Row>
+      })}
+      {!machines.length && <p className="empty-nav">{t('No machines yet')}</p>}
+    </section> : <div className="machine-grid">
+      {machines.map((machine) => {
+        // 云机器（Devix/FAM）：logo 与名称居中放大，下方仅保留 Agent 数，无详情入口。
+        const managed = machine.isCloud || machine.serverManaged
+        return <article className={managed ? 'machine-card machine-card-cloud' : 'machine-card'} key={machine.id}>
+        {managed
+          ? <header><span className={`machine-state ${machine.status}`}>{t(machineLabel(machine, t))}</span><Avatar className="avatar machine-card-avatar" src={machineAvatarSrc(machine)} name={machine.displayName || machine.name} /><h2>{machine.displayName || machine.name}</h2></header>
+          : <header><Avatar className="avatar machine-card-avatar" src={machineAvatarSrc(machine)} name={machine.displayName || machine.name} /><div><h2>{machine.displayName || machine.name}</h2><code>{machine.name}</code></div><span className={`machine-state ${machine.status}`}>{t(machineLabel(machine, t))}</span></header>}
+        {!managed && renderUpgrade(machine)}
+        {!managed && <>
+          <p>{machine.hostname || t('Hostname not reported')}</p>
+          <p>{t('agora-computer version')}: {machine.daemonVersion || t('Not reported')}{upgradeState(machine).latest && <span className="upgrade-latest"> · {t('Up to date')}</span>}</p>
+          <p>{machine.runtimes?.length ? machine.runtimes.map(runtimeLabel).join(' · ') : t('No Runtime drivers reported')}</p>
+        </>}
         <p>{t('{count} Agents', { count: machine.agentCount || 0 })}</p>
-        <footer className="machine-card-actions">
+        {!managed && <footer className="machine-card-actions">
           <button className="secondary-action" onClick={() => setSelectedId(machine.id)}>{machine.isCloud ? t('View details') : machine.status === 'waiting_attach' ? t('Continue binding') : machine.status === 'offline' ? t('Details / Rebind') : t('View details')}</button>
           {(machine.agentCount || 0) > 0 && <button className="text-button" onClick={() => onViewAgents(machine.id)}>{t('View Agents')}</button>}
-        </footer>
-      </article>)}
-    </div>
+        </footer>}
+      </article>
+      })}
+    </div>}
     {adding && <AddMachineDialog computers={machines} onClose={() => setAdding(false)} onCreated={createMachine} />}
-    {selected && <MachineDialog
+    {selected && !adding && <MachineDialog
       key={selected.id}
       machine={selected}
       onClose={() => setSelectedId(null)}
       onSave={updateMachine}
       onDelete={deleteMachine}
+      extra={mobileHeader && !selected.isCloud && !selected.serverManaged && <>
+        {renderUpgrade(selected)}
+        {notice && <p className="form-success" role="status">{notice}</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {(selected.agentCount || 0) > 0 && <button type="button" className="text-button" onClick={() => onViewAgents(selected.id)}>{t('View Agents')}</button>}
+      </>}
     />}
   </main>
 }

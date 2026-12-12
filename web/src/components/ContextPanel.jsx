@@ -4,9 +4,12 @@ import ChannelFilesPanel from './ChannelFilesPanel.jsx'
 import TaskBoardPanel from './TaskBoardPanel.jsx'
 import AgentDetails from './AgentDetails.jsx'
 import InviteDialog from './InviteDialog.jsx'
+import Avatar from './Avatar.jsx'
 import { api } from '../api.js'
 import { useConversation } from '../hooks/useConversation.js'
-import { agentDisplayName } from '../presence.js'
+import { useIsMobile } from '../hooks/useIsMobile.js'
+import { agentDisplayName, agentPresence } from '../presence.js'
+import { agentAvatarSrc } from '../avatars.js'
 import { runtimeLabel } from '../runtimes.js'
 import { useI18n } from '../i18n.jsx'
 
@@ -37,6 +40,7 @@ export default function ContextPanel({
   tasksRevision = 0,
   taskFocus = null,
   onTaskChanged,
+  onRead,
   onTaskLocateMessage,
   onOpenTask = null,
   onLocateFile,
@@ -45,6 +49,10 @@ export default function ContextPanel({
   onLeftChannel,
 }) {
   const { t } = useI18n()
+  const isMobile = useIsMobile()
+  const mobileMembers = isMobile && panel.type === 'agents'
+  const compactHeader = isMobile && (panel.type === 'files' || panel.type === 'thread' || mobileMembers)
+  const [memberPage, setMemberPage] = useState(null)
   const [candidate, setCandidate] = useState('')
   const [membershipBusy, setMembershipBusy] = useState('')
   const [membershipError, setMembershipError] = useState('')
@@ -56,7 +64,7 @@ export default function ContextPanel({
   const parent = channels.find((channel) => channel.id === thread?.parentChannelId)
   // 与线程 Conversation 共享：消息窗口截断依据它判断用户是否跟随底部。
   const threadStickToBottom = useRef(true)
-  const conversation = useConversation(threadId, { onMessage, onAgentEvent, stickToBottom: threadStickToBottom })
+  const conversation = useConversation(threadId, { onMessage, onAgentEvent, onRead, stickToBottom: threadStickToBottom })
   const selectedAgent = panel.type === 'agent'
     ? agents.find((agent) => agent.id === panel.agentId)
     : null
@@ -71,7 +79,7 @@ export default function ContextPanel({
     : null
   const title = panel.type === 'thread'
     ? `${t('Thread')} ${thread?.shortId || ''}`
-    : panel.type === 'agents' ? t('Channel agents')
+    : panel.type === 'agents' ? t(mobileMembers ? (memberPage?.type === 'add' ? 'Add agent' : memberPage ? 'Member details' : 'Group members') : 'Channel agents')
       : panel.type === 'files' ? t('Files')
         : panel.type === 'tasks' ? t('Tasks') : t('Agent details')
   const subtitle = panel.type === 'thread'
@@ -108,6 +116,7 @@ export default function ContextPanel({
         : { method: 'DELETE' })
       onChannelAgentsChange(managedChannel.id, result.agents)
       if (included) setCandidate('')
+      if (mobileMembers) setMemberPage(null)
     } catch (reason) {
       setMembershipError(reason.message)
     } finally {
@@ -143,6 +152,7 @@ export default function ContextPanel({
       )
       onChannelHumansChange?.(managedChannel.id, result.humans || [])
       setConfirmRemove(null)
+      if (mobileMembers) setMemberPage(null)
     } catch (reason) {
       setMembershipError(reason.message)
     } finally {
@@ -167,11 +177,50 @@ export default function ContextPanel({
     }
   }
 
+  function humanKey(human) { return human.accountId || human.id || human.name }
+  const memberAgent = memberPage?.type === 'agent' ? channelAgents.find((agent) => agent.id === memberPage.id) : null
+  const memberHuman = memberPage?.type === 'human' ? channelHumans.find((human) => humanKey(human) === memberPage.id) : null
+  const canRemoveAgent = Boolean(inviteVisible && memberAgent && currentUser
+    && (isOwner || memberAgent.creatorId === currentUser.id))
+
+  function openMemberPage(page) {
+    setMemberPage(page)
+    setCandidate('')
+    setConfirmRemove(null)
+    setConfirmLeave(false)
+    setMembershipError('')
+  }
+
+  function renderHumanActions(human) {
+    if (!inviteVisible || !isManager || !removableHumans.includes(human)) return null
+    return <div className="human-actions mobile-member-actions">
+      {isOwner && <button type="button" className="secondary-action" disabled={Boolean(membershipBusy)}
+        onClick={() => muteHuman(human, !human.mutedAt)}>{t(human.mutedAt ? 'Unmute' : 'Mute')}</button>}
+      {confirmRemove === human.accountId ? (
+        <div className="human-remove-confirm">
+          <span>{t('Remove {name} from this channel?', { name: human.displayName || human.name })}</span>
+          <button type="button" className="danger-action" disabled={Boolean(membershipBusy)} onClick={() => removeHuman(human)}>
+            {t(membershipBusy === human.accountId ? 'Removing…' : 'Confirm remove')}
+          </button>
+          <button type="button" className="secondary-action" onClick={() => setConfirmRemove(null)}>{t('Cancel')}</button>
+        </div>
+      ) : <button type="button" className="secondary-action" onClick={() => setConfirmRemove(human.accountId)}>{t('Remove')}</button>}
+    </div>
+  }
+
   return (
     <aside className="context-panel" aria-label={title}>
-      <header className="context-header">
-        <div><h2>{title}</h2><p>{subtitle}</p></div>
-        <button type="button" className="close-panel" onClick={onClose} aria-label={t('Close context panel')} autoFocus>×</button>
+      <header className={`context-header${compactHeader ? ' context-header-compact' : ''}`}>
+        {compactHeader && <button type="button" className="mobile-back"
+          onClick={() => mobileMembers && memberPage ? openMemberPage(null) : onClose()}
+          aria-label={t(mobileMembers && memberPage ? 'Back to group members' : 'Back to conversation')} autoFocus>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+        </button>}
+        <div className={compactHeader ? 'chat-title' : undefined}>
+          <h2 title={compactHeader ? title : undefined}>{title}</h2>
+          {!compactHeader && <p>{subtitle}</p>}
+        </div>
+        {!compactHeader && <button type="button" className="close-panel" onClick={onClose} aria-label={t('Close context panel')} autoFocus>×</button>}
       </header>
       {panel.type === 'thread' && thread && (
         <div className="context-conversation">
@@ -200,7 +249,81 @@ export default function ContextPanel({
             : <div className="empty-state">{t('Loading tasks…')}</div>}
         </div>
       )}
-      {panel.type === 'agents' && (
+      {mobileMembers && <div className="context-scroll mobile-members-scroll" key={memberPage ? `${memberPage.type}:${memberPage.id || ''}` : 'members'}>
+        {membershipError && <p className="form-error" role="alert">{membershipError}</p>}
+        {!memberPage ? <>
+          {managedChannel?.system && <p className="membership-system-note">{t('#ALL includes every active agent automatically. Membership cannot be edited.')}</p>}
+          <section className="mobile-member-group">
+            <header><h3>{t('Agents')} <span>{channelAgents.length}</span></h3>
+              {inviteVisible && <button type="button" className="text-button" onClick={() => openMemberPage({ type: 'add' })}>＋ {t('Add agent')}</button>}
+            </header>
+            {channelAgents.map((agent) => {
+              const presence = agentPresence(agent)
+              return <button key={agent.id} type="button" className="mobile-flat-row" onClick={() => openMemberPage({ type: 'agent', id: agent.id })}>
+                <Avatar as="span" className="avatar" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />
+                <span className="mobile-row-text"><strong>{agentDisplayName(agent)}</strong></span>
+                <span className={`agent-state ${presence.tone}`}>{t(presence.label)}</span>
+                <span className="mobile-row-chevron" aria-hidden="true" />
+              </button>
+            })}
+            {!channelAgents.length && <p className="empty-nav">{t('No agents in this group.')}</p>}
+          </section>
+          <section className="mobile-member-group">
+            <header><h3>{t('Human members')} <span>{channelHumans.length}</span></h3>
+              {inviteVisible && isManager && <button type="button" className="text-button" onClick={() => setInviteOpen(true)}>＋ {t('Invite members')}</button>}
+            </header>
+            {channelHumans.map((human) => (
+              <button key={humanKey(human)} type="button" className="mobile-flat-row" onClick={() => openMemberPage({ type: 'human', id: humanKey(human) })}>
+                <Avatar as="span" className="avatar" src={human.avatarUrl} name={human.displayName || human.name} />
+                <span className="mobile-row-text"><strong>{human.displayName || human.name}</strong></span>
+                <span className={`member-role member-role-${human.role || 'member'}`}>{t(human.role === 'owner' ? 'Owner' : 'Channel member')}</span>
+                <span className="mobile-row-chevron" aria-hidden="true" />
+              </button>
+            ))}
+            {!channelHumans.length && <p className="empty-nav">{t('No humans in this channel yet.')}</p>}
+          </section>
+          {canLeave && <div className="mobile-member-actions">
+            {confirmLeave ? <div className="human-remove-confirm">
+              <span>{t('Leave #{name}? You will stop receiving its messages.', { name: managedChannel.name })}</span>
+              <button type="button" className="danger-action" disabled={Boolean(membershipBusy)} onClick={leaveChannel}>
+                {t(membershipBusy === 'leave' ? 'Leaving…' : 'Confirm leave')}
+              </button>
+              <button type="button" className="secondary-action" onClick={() => setConfirmLeave(false)}>{t('Cancel')}</button>
+            </div> : <button type="button" className="text-button" onClick={() => setConfirmLeave(true)}>{t('Leave channel')}</button>}
+          </div>}
+        </> : memberPage.type === 'add' ? (inviteVisible && <section className="mobile-member-group">
+          <p className="mobile-members-note">{t('Only agents you created can be added.')}</p>
+          {availableAgents.map((agent) => <button key={agent.id} type="button" className="mobile-flat-row"
+            aria-pressed={candidate === agent.id} disabled={Boolean(membershipBusy)} onClick={() => setCandidate(agent.id)}>
+            <Avatar as="span" className="avatar" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />
+            <span className="mobile-row-text"><strong>{agentDisplayName(agent)}</strong><small>{runtimeLabel(agent.runtime)}</small></span>
+            {candidate === agent.id && <span className="member-choice-mark" aria-hidden="true">✓</span>}
+          </button>)}
+          {availableAgents.length ? <div className="mobile-member-actions">
+            <button type="button" className="primary-action" disabled={!availableAgents.some((agent) => agent.id === candidate) || Boolean(membershipBusy)}
+              onClick={() => updateMembership(candidate, true)}>{t(membershipBusy && membershipBusy === candidate ? 'Adding…' : 'Add to channel')}</button>
+          </div> : <p className="empty-nav">{t('No agents available to add.')}</p>}
+        </section>) : memberAgent ? <>
+          <AgentDetails agent={memberAgent} computers={computers} t={t} nowMs={boardNowMs}
+            boardAgent={boardAgents.find((item) => item.id === memberAgent.id)} isDefault={managedChannel?.defaultAgentId === memberAgent.id}
+            onOpenDm={onOpenDm} onMention={onMention && ((agent) => { onMention(agent); onClose() })} busy={Boolean(membershipBusy)}
+            onRemove={canRemoveAgent ? () => setConfirmRemove(memberAgent.id) : undefined} />
+          {canRemoveAgent && confirmRemove === memberAgent.id && <div className="human-remove-confirm mobile-member-actions">
+            <span>{t('Remove @{name} from this channel?', { name: agentDisplayName(memberAgent) })}</span>
+            <button type="button" className="danger-action" disabled={Boolean(membershipBusy)} onClick={() => updateMembership(memberAgent.id, false)}>{t('Confirm remove')}</button>
+            <button type="button" className="secondary-action" onClick={() => setConfirmRemove(null)}>{t('Cancel')}</button>
+          </div>}
+        </> : memberHuman ? <section className="mobile-member-group">
+          <div className="mobile-flat-row">
+            <Avatar as="span" className="avatar" src={memberHuman.avatarUrl} name={memberHuman.displayName || memberHuman.name} />
+            <span className="mobile-row-text"><strong>{memberHuman.displayName || memberHuman.name}</strong>
+              <small>{t(memberHuman.role === 'owner' ? 'Owner' : 'Channel member')}</small></span>
+            {memberHuman.mutedAt && <span className="member-role member-role-muted">{t('Muted')}</span>}
+          </div>
+          {renderHumanActions(memberHuman)}
+        </section> : <p className="empty-nav">{t('Member no longer in this group.')}</p>}
+      </div>}
+      {panel.type === 'agents' && !mobileMembers && (
         <div className="context-scroll">
           {managedChannel?.system && <p className="membership-system-note">{t('#ALL includes every active agent automatically. Membership cannot be edited.')}</p>}
           {inviteVisible && isManager && (
@@ -232,6 +355,7 @@ export default function ContextPanel({
               {channelHumans.map((human) => (
                 <li key={human.accountId || human.id || human.name} className="human-row">
                   <div className="human-row-main">
+                    <Avatar as="span" className="avatar small" src={human.avatarUrl} name={human.displayName || human.name} />
                     <strong>{human.displayName || human.name}</strong>
                     <span className={`member-role member-role-${human.role || 'member'}`}>
                       {human.role === 'owner' ? t('Owner') : t('Channel member')}

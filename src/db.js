@@ -807,6 +807,16 @@ export function migrate(db) {
       version = 23;
     } catch (error) { db.exec("ROLLBACK"); throw error; }
   }
+
+  if (version < 24) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const columns = new Set(db.prepare("PRAGMA table_info(channel)").all().map((column) => column.name));
+      if (!columns.has("avatar_url")) db.exec("ALTER TABLE channel ADD COLUMN avatar_url TEXT");
+      db.exec("PRAGMA user_version = 24");
+      db.exec("COMMIT");
+    } catch (error) { db.exec("ROLLBACK"); throw error; }
+  }
 }
 
 export function normalizeMentionKey(value) {

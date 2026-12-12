@@ -21,3 +21,18 @@ export function watchSSE(source, onDead, ms = 45_000) {
   }, 5_000)
   return () => { clearInterval(timer); source.close() }
 }
+
+// SSE 重建退避：服务端过载/断网时「判死 → 立即重建 → 再判死」会自激，且每次
+// 重建都会重拉一次快照或消息窗口，把读放大成风暴。指数退避 1s→2s→…→30s，
+// 连接成功（open）即归零，恢复正常后仍能秒级重连。
+export function createReconnectBackoff({ baseMs = 1_000, maxMs = 30_000 } = {}) {
+  let attempt = 0
+  return {
+    next() {
+      const delay = Math.min(baseMs * 2 ** attempt, maxMs)
+      attempt += 1
+      return delay
+    },
+    reset() { attempt = 0 },
+  }
+}

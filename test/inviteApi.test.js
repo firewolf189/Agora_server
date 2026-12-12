@@ -418,7 +418,7 @@ test("rate limits: 20 invite creates per hour, 60 accepts per hour", async (t) =
 
 test("v21 migration creates channel_invite and is repeatable", () => {
   const db = openDatabase({ path: ":memory:" });
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 23);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 24);
   const tables = db.prepare(
     "SELECT name FROM sqlite_master WHERE type='table' AND name='channel_invite'",
   ).all();
@@ -428,7 +428,7 @@ test("v21 migration creates channel_invite and is repeatable", () => {
   ).all();
   assert.equal(indexes.length, 1);
   migrate(db);
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 23);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 24);
   db.close();
 });
 

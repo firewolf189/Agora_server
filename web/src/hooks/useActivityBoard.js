@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { withToken } from '../authToken.js'
-import { watchSSE } from '../sse.js'
+import { watchSSE, createReconnectBackoff } from '../sse.js'
 
 const COLLAPSE_KEY = 'agora-activity-strip-collapsed'
 const LEGACY_COLLAPSE_KEY = 'raft-activity-strip-collapsed'
@@ -60,6 +60,8 @@ export function useActivityBoard() {
   const [collapsed, setCollapsedState] = useState(readCollapsed)
   // watchdog 判定 SSE 僵尸后递增以重建连接。
   const [sseKey, setSseKey] = useState(0)
+  // 重建退避状态：每次重连都会重拉快照，连打会放大服务端读负载。
+  const reconnect = useRef(createReconnectBackoff())
   const aliveRef = useRef(true)
 
   const apply = useCallback((payload) => {
@@ -85,6 +87,21 @@ export function useActivityBoard() {
     let source = null
     let stopWatch = null
     let cancelled = false
+    let reconnectTimer = null
+    // attention 回拉快照节流：服务端连发多帧时合并为 ≤1 次/2s 的重取；
+    // 尾随定时器保证最后一帧不被丢掉。
+    let attentionTimer = null
+    let lastAttentionFetchAt = 0
+    const ATTENTION_FETCH_MIN_GAP_MS = 2_000
+    const requestAttentionSnapshot = () => {
+      if (attentionTimer) return
+      const wait = Math.max(0, ATTENTION_FETCH_MIN_GAP_MS - (Date.now() - lastAttentionFetchAt))
+      attentionTimer = setTimeout(() => {
+        attentionTimer = null
+        lastAttentionFetchAt = Date.now()
+        api('/api/activity-board').then((payload) => { if (!cancelled) apply(payload) }).catch(() => {})
+      }, wait)
+    }
 
     api('/api/activity-board')
       .then((payload) => { if (!cancelled) apply(payload) })
@@ -93,8 +110,16 @@ export function useActivityBoard() {
     try {
       if (typeof EventSource === 'function') {
         source = new EventSource(withToken('/api/activity-board/events'))
-        stopWatch = watchSSE(source, () => { if (!cancelled) setSseKey((key) => key + 1) })
-        source.onopen = () => { if (!cancelled) setConnection('live') }
+        stopWatch = watchSSE(source, () => {
+          if (cancelled) return
+          // 僵尸连接退避重建：重连会重拉快照，服务端吃紧时不能连打。
+          reconnectTimer = setTimeout(() => setSseKey((key) => key + 1), reconnect.current.next())
+        })
+        source.onopen = () => {
+          if (cancelled) return
+          reconnect.current.reset()
+          setConnection('live')
+        }
         source.onerror = () => { if (!cancelled) setConnection('reconnecting') }
         source.addEventListener('agent.board', (event) => {
           if (cancelled) return
@@ -105,8 +130,7 @@ export function useActivityBoard() {
         // Attention transitions are rare but must stay consistent with the agent
         // rows, so they trigger one authoritative snapshot rather than a patch.
         source.addEventListener('agent.attention', () => {
-          if (cancelled) return
-          api('/api/activity-board').then((payload) => { if (!cancelled) apply(payload) }).catch(() => {})
+          if (!cancelled) requestAttentionSnapshot()
         })
       }
     } catch {
@@ -123,6 +147,8 @@ export function useActivityBoard() {
       cancelled = true
       aliveRef.current = false
       clearInterval(clock)
+      if (reconnectTimer) clearTimeout(reconnectTimer)
+      if (attentionTimer) clearTimeout(attentionTimer)
       stopWatch?.()
       source?.close()
     }

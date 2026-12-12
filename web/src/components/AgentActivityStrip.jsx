@@ -1,5 +1,73 @@
+import { useEffect, useRef } from 'react'
 import { useI18n } from '../i18n.jsx'
+import { agentDisplayName } from '../presence.js'
+import { agentAvatarSrc } from '../avatars.js'
+import Avatar from './Avatar.jsx'
 import { activitySubtitle, ageOf, compactDuration, formatDuration, severityOf } from '../activityFormat.js'
+
+function mobileActivityMetrics(counts) {
+  return [
+    ['Needs attention', counts.attention],
+    ['Waiting on a human', counts.waitingHuman],
+    ['Working', counts.working],
+    ['Awaiting receipt', counts.awaitingReceipt],
+    ['Holding', counts.holding],
+    ['Online', counts.running],
+  ].filter(([, count]) => count > 0)
+}
+
+export function MobileActivitySummary({ counts, onOpen }) {
+  const { t } = useI18n()
+  const metrics = mobileActivityMetrics(counts).slice(0, 2)
+  if (!metrics.length) return null
+  return <button type="button" className="mobile-activity-summary" aria-haspopup="dialog" onClick={onOpen}>
+    <span className="activity-dot" data-severity={counts.critical ? 'critical' : counts.attention ? 'warning' : 'ok'} aria-hidden="true" />
+    <strong>{t('Agent activity')}</strong>
+    <span className="mobile-activity-metrics">{metrics.map(([label, count]) => `${t(label)} ${count}`).join(' · ')}</span>
+    <span className="mobile-row-chevron" aria-hidden="true" />
+  </button>
+}
+
+function activityPriority(agent) {
+  const severity = severityOf(agent)
+  if (severity === 'critical') return 4
+  if (severity === 'warning') return 3
+  if (agent.waitingHuman?.count > 0) return 2
+  return agent.idle === true ? 0 : 1
+}
+
+export function MobileActivitySheet({ activity, onClose, onOpenAgent }) {
+  const { t } = useI18n()
+  const dialogRef = useRef(null)
+  useEffect(() => {
+    const dialog = dialogRef.current
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  const agents = activity.agents.filter((agent) => agent.idle !== true || activityPriority(agent) > 0)
+    .sort((a, b) => activityPriority(b) - activityPriority(a))
+  return <dialog ref={dialogRef} className="mobile-activity-sheet" aria-labelledby="mobile-activity-title"
+    onCancel={(event) => { event.preventDefault(); onClose() }}
+    onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+    <section>
+      <header className="mobile-sheet-header">
+        <h2 id="mobile-activity-title">{t('Agent activity')}</h2>
+        <button type="button" className="close-panel" aria-label={t('Close')} onClick={onClose}>×</button>
+      </header>
+      <div className="mobile-activity-totals">
+        {mobileActivityMetrics(activity.counts).map(([label, count]) => <span key={label}>{t(label)} <b>{count}</b></span>)}
+        {activity.connection === 'reconnecting' && <span>{t('Reconnecting')}</span>}
+      </div>
+      {agents.map((agent) => <button key={agent.id} type="button" className="mobile-flat-row" onClick={() => onOpenAgent(agent.id)}>
+        <Avatar as="span" className="avatar" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />
+        <span className="mobile-row-text"><strong>{agentDisplayName(agent)}</strong><small>{activitySubtitle(agent, t)}</small></span>
+        <span className="activity-dot" data-severity={severityOf(agent)} aria-hidden="true" />
+        <span className="mobile-row-chevron" aria-hidden="true" />
+      </button>)}
+      {!agents.length && <p className="empty-nav">{t(activity.counts.running ? 'All sessions idle · nothing needs attention' : 'No agent session is online')}</p>}
+    </section>
+  </dialog>
+}
 
 // A permanently visible, deliberately quiet band under the top bar. It lists
 // every session the daemon reports as alive, but "online" is never sold as
