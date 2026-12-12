@@ -1,0 +1,5 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+  <!-- OpenCode (simplified terminal mark, original vector recreation) -->
+  <rect x="4" y="4" width="16" height="16" rx="2.6" fill="none" stroke="#1f2328" stroke-width="2"/>
+  <path d="M6 13.5h12V18a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z" fill="#c7ccd1"/>
+</svg>

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { humanAvatarValue } from "./avatars.js";
 import { config } from "./config.js";
 import { ensureGeneral, syncGeneralMembers } from "./channels.js";
 import { now, withTransaction } from "./db.js";
@@ -373,6 +374,8 @@ function publicUser(session) {
     name: session.member.name,
     displayName: session.member.display_name || session.member.name,
     role: session.role,
+    // 人类头像：预设 ∪ 已上传；未设置返回 null，由前端 Avatar 组件回落首字母。
+    avatarUrl: session.member.avatar_url || null,
   };
 }
 
@@ -446,6 +449,29 @@ export function createAuthApi({ db }) {
       db.prepare("DELETE FROM session WHERE account_id=? AND token_hash<>?")
         .run(account.id, hashToken(bearerToken(req, url)));
       json(res, 200, { ok: true });
+      return true;
+    }
+
+    // 人类头像自服务：只允许当前登录人改自己的 member.avatar_url；预设 ∪ 已上传 URL
+    // 白名单校验在 humanAvatarValue 里，非法 400 invalid_avatar。空串/null = 清空，
+    // 前端 Avatar 会回落首字母。字段缺省（undefined）视为请求有误，拒绝。
+    if (path === "/api/auth/avatar" && req.method === "PATCH") {
+      const body = parseJson(rawBody);
+      if (!body || body.avatarUrl === undefined) {
+        json(res, 400, { code: "invalid_avatar", message: "avatarUrl is required" });
+        return true;
+      }
+      let next;
+      try {
+        next = humanAvatarValue(body.avatarUrl);
+      } catch (err) {
+        json(res, err.statusCode || 400, { code: err.code || "invalid_avatar", message: err.message });
+        return true;
+      }
+      db.prepare("UPDATE member SET avatar_url=? WHERE id=?").run(next, req.ctx.member.id);
+      // 同步刷新 session 里的 member 引用，让 publicUser 立即回显新头像（前端不用重取）。
+      req.ctx.member.avatar_url = next;
+      json(res, 200, { user: publicUser(req.ctx) });
       return true;
     }
 

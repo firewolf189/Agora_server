@@ -154,6 +154,19 @@ export function accessibleAttachment(db, attachmentId, memberId) {
   return null;
 }
 
+// 只读分享链接的附件校验：附件被分享会话里的某条消息引用即可下载。
+export function attachmentInChannel(db, attachmentId, channelId) {
+  const attachment = db.prepare("SELECT * FROM attachment WHERE id=?").get(attachmentId);
+  if (!attachment) return null;
+  const linked = db.prepare(
+    `SELECT 1 AS ok FROM message_attachment ma
+     JOIN message m ON m.id=ma.message_id
+     WHERE ma.attachment_id=? AND m.channel_id=?
+     LIMIT 1`,
+  ).get(attachmentId, channelId);
+  return linked ? attachment : null;
+}
+
 // Human-facing file summary. Kept separate from attachmentView() so the agent
 // CLI response contract stays untouched.
 export function channelFileView(row) {

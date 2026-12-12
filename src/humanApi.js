@@ -5,6 +5,7 @@ import { ACTIVITY_THRESHOLDS } from "./activityBoard.js";
 import { writeAudit } from "./auditLog.js";
 import {
   accessibleAttachment,
+  attachmentInChannel,
   attachmentView,
   countChannelFiles,
   listChannelFiles,
@@ -64,6 +65,7 @@ import { json, parseJson } from "./http.js";
 import { formatTarget } from "./ids.js";
 import { humanChannelMembers } from "./inviteApi.js";
 import { renderInstallScript } from "./installScript.js";
+import { channelIdForShareToken } from "./shareApi.js";
 import {
   getMemberByHandle,
   getMemberById,
@@ -783,9 +785,13 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
 
     const attachmentMatch = url.pathname.match(/^\/api\/attachments\/([^/]+)$/);
     if (attachmentMatch && req.method === "GET") {
-      const attachment = accessibleAttachment(
-        db, decodeURIComponent(attachmentMatch[1]), humanId,
-      );
+      const attachmentId = decodeURIComponent(attachmentMatch[1]);
+      let attachment = accessibleAttachment(db, attachmentId, humanId);
+      if (!attachment) {
+        // 只读分享页：Session 已登录，凭分享 token 读取分享会话内的附件。
+        const shareChannelId = channelIdForShareToken(db, url.searchParams.get("share"));
+        if (shareChannelId) attachment = attachmentInChannel(db, attachmentId, shareChannelId);
+      }
       if (!attachment) {
         json(res, 404, { code: "attachment_not_found", message: "Attachment is unavailable." });
         return true;

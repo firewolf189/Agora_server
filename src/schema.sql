@@ -418,3 +418,16 @@ CREATE TABLE IF NOT EXISTS device_grant (
 );
 CREATE INDEX IF NOT EXISTS idx_device_grant_user ON device_grant(user_code);
 CREATE INDEX IF NOT EXISTS idx_device_grant_exp ON device_grant(expires_at);
+
+-- 只读分享链接：每会话一行（channel_id UNIQUE），token_hash 校验、token 存明文便于
+-- 分享人自己再复制；revoked_at 非空即链接失效，行仍可复用重新开启分享。
+CREATE TABLE IF NOT EXISTS channel_share (
+  id            TEXT PRIMARY KEY,
+  channel_id    TEXT NOT NULL UNIQUE,
+  token_hash    TEXT NOT NULL UNIQUE,
+  token         TEXT,
+  created_by_id TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL,
+  revoked_at    TEXT
+);

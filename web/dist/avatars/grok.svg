@@ -1,0 +1,5 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+  <!-- Grok / xAI (ring + diagonal slash extending past the circle, original vector recreation) -->
+  <circle cx="12" cy="12" r="7.2" fill="none" stroke="#0a0a0a" stroke-width="2.8"/>
+  <path d="M2.4 21.6 12.4 11.6 21.6 2.4 11.6 12.4Z" fill="#0a0a0a"/>
+</svg>

@@ -14,6 +14,8 @@ import ChatView from './components/ChatView.jsx'
 import DeviceApprovalsDialog from './components/DeviceApprovalsDialog.jsx'
 import JoinChannelView from './components/JoinChannelView.jsx'
 import { readJoinToken } from './joinToken.js'
+import ShareView from './components/ShareView.jsx'
+import { readShareToken } from './shareToken.js'
 import { applyTheme, loadTheme } from './theme.js'
 import { MachinesView } from './components/MachinesView.jsx'
 import OnboardingView from './components/OnboardingView.jsx'
@@ -46,6 +48,9 @@ const INITIAL_DEVICE_CODE = readDeviceCode()
 // 邀请链接 /app/join/<token>：模块级读取，登录/注册完成后仍停留在该地址，
 // AuthGate 认证通过后直接渲染加入页。
 const INITIAL_JOIN_TOKEN = readJoinToken()
+// 只读分享链接 /app/share/<token>：同样模块级读取；登录后渲染只读会话页，
+// 不进入工作台（分享不授予成员资格）。
+const INITIAL_SHARE_TOKEN = readShareToken()
 
 // Session gate: the workspace (and its SSE streams) only mounts after the
 // server confirms a session. Any later 401 drops back to the sign-in screen.
@@ -79,6 +84,9 @@ function AuthGate() {
   }
   if (INITIAL_JOIN_TOKEN) {
     return <JoinChannelView token={INITIAL_JOIN_TOKEN} onDone={() => window.location.assign(import.meta.env.BASE_URL || '/app/')} />
+  }
+  if (INITIAL_SHARE_TOKEN) {
+    return <ShareView token={INITIAL_SHARE_TOKEN} currentUser={state.user} />
   }
   return <Workspace currentUser={state.user} freshSignup={state.freshSignup} onLogout={() => setState({ status: 'login', user: null })} />
 }

@@ -95,7 +95,7 @@ function DeliveryList({ deliveries, t }) {
   )
 }
 
-function Message({ message, fanout, agents = [], humans = [], currentUser, onOpenThread, onRouteUpdate, onOpenAgent = null, onConvertTask = null, onOpenTask = null, root = false, located = false, t, language }) {
+function Message({ message, fanout, agents = [], humans = [], currentUser, onOpenThread, onRouteUpdate, onOpenAgent = null, onConvertTask = null, onOpenTask = null, root = false, located = false, readOnly = false, shareToken = null, threadUnreadCount = 0, t, language }) {
   const [selectionBusy, setSelectionBusy] = useState(false)
   const [selectionError, setSelectionError] = useState('')
   const [copied, setCopied] = useState(false)
@@ -104,7 +104,7 @@ function Message({ message, fanout, agents = [], humans = [], currentUser, onOpe
   const [deliveryOpen, setDeliveryOpen] = useState(false)
   const [selectionOpen, setSelectionOpen] = useState(false)
   const deliveries = fanout || message.fanout
-  const canReply = message.channelKind !== 'thread' && !root
+  const canReply = !readOnly && message.channelKind !== 'thread' && !root
   const canConvertTask = canReply && message.channelKind !== 'dm' && Boolean(onConvertTask)
   const route = message.route
   const candidates = agents.filter((agent) => route?.candidateIds?.includes(agent.id))
@@ -181,7 +181,7 @@ function Message({ message, fanout, agents = [], humans = [], currentUser, onOpe
           <MarkdownContent content={message.content} agents={agents} humans={humans}
             mentionIds={message.mentionIds} allowAll={message.channelKind !== 'dm'} />
         )}
-        <AttachmentList attachments={message.attachments} inlineImages />
+        <AttachmentList attachments={message.attachments} inlineImages={!readOnly} shareToken={shareToken} />
         {message.task && (
           <div className="message-task">
             <TaskBadge taskNumber={message.task.taskNumber} status={message.task.status}
@@ -200,7 +200,7 @@ function Message({ message, fanout, agents = [], humans = [], currentUser, onOpe
               aria-label={t('Collapse wake deliveries')}>▴</button>}
           </div>
         ))}
-        {route?.state === 'awaiting_selection' && (isMobile && !selectionOpen ? (
+        {!readOnly && route?.state === 'awaiting_selection' && (isMobile && !selectionOpen ? (
           <button type="button" className="route-selection-toggle" onClick={() => setSelectionOpen(true)}>
             ⚠ {t('Select an agent to answer')}（{candidates.length}）▾
           </button>
@@ -214,7 +214,7 @@ function Message({ message, fanout, agents = [], humans = [], currentUser, onOpe
               aria-label={t('Collapse agent selection')}>▴</button>}
           </div>
         ))}
-        {route?.state === 'no_recipient' && <div className="route-selection">{t('No agent is available to receive this message.')}</div>}
+        {!readOnly && route?.state === 'no_recipient' && <div className="route-selection">{t('No agent is available to receive this message.')}</div>}
         {selectionError && <div className="form-error" role="alert">{selectionError}</div>}
         {/* 人类消息已支持直接拖选复制（选中高亮可见），不再提供复制按钮；Agent 消息保留。 */}
         {(!isHuman || canReply) && (
@@ -266,6 +266,8 @@ export default function Conversation({
   onConvertTask = null,
   onOpenTask = null,
   stickToBottom: stickToBottomRef = null,
+  readOnly = false,
+  shareToken = null,
 }) {
   const { language, t } = useI18n()
   const isMobile = useIsMobile()
@@ -735,7 +737,7 @@ export default function Conversation({
           {loadingOlder ? t('Loading…') : t('Load older messages')}
         </button>}
         {rootMessage && <Message message={rootMessage} agents={agents} humans={humanDirectory}
-          currentUser={currentUser} root
+          currentUser={currentUser} root readOnly={readOnly} shareToken={shareToken}
           t={t} language={language} located={locatedId === rootMessage.id} onOpenAgent={onOpenAgent} />}
         {loading && <div className="empty-state">{t('Loading conversation…')}</div>}
         {!loading && !messages.length && !rootMessage && (
@@ -747,12 +749,13 @@ export default function Conversation({
             <Message message={message} fanout={fanoutByMessage[message.id]} agents={agents}
               humans={humanDirectory} currentUser={currentUser} onOpenThread={onOpenThread}
               onConvertTask={onConvertTask} onOpenTask={onOpenTask}
-              onRouteUpdate={updateRoute} t={t} language={language} located={locatedId === message.id} onOpenAgent={onOpenAgent} />
+              onRouteUpdate={updateRoute} readOnly={readOnly} shareToken={shareToken}
+              t={t} language={language} located={locatedId === message.id} onOpenAgent={onOpenAgent} />
           </Fragment>
         ))}
       </section>
 
-      <footer className="composer-area">
+      {!readOnly && <footer className="composer-area">
         {!isMobile && <div className="quick-mentions">
           <span>{t('Wake agents')}</span>
           {canBroadcast && <button type="button" className="mention-chip mention-all" title={t('Wake every agent in this channel')} onClick={() => insertMention('all')}>@all</button>}
@@ -854,7 +857,7 @@ export default function Conversation({
             </div>
           </div>
         </form>
-      </footer>
+      </footer>}
     </>
   )
 }

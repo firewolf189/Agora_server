@@ -47,6 +47,7 @@ export default function ContextPanel({
   locate = null,
   onOpenAgent = null,
   onLeftChannel,
+  onShare = null,
 }) {
   const { t } = useI18n()
   const isMobile = useIsMobile()
@@ -220,6 +221,11 @@ export default function ContextPanel({
           <h2 title={compactHeader ? title : undefined}>{title}</h2>
           {!compactHeader && <p>{subtitle}</p>}
         </div>
+        {panel.type === 'thread' && thread && onShare && (
+          <button type="button" className="header-button" aria-label={t('Share')} onClick={() => onShare(thread)}>
+            {t('Share')}
+          </button>
+        )}
         {!compactHeader && <button type="button" className="close-panel" onClick={onClose} aria-label={t('Close context panel')} autoFocus>×</button>}
       </header>
       {panel.type === 'thread' && thread && (

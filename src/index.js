@@ -35,6 +35,7 @@ import { CLI_HUB_BASE_URL } from "./releaseSync.js";
 import { createReminderManagementApi } from "./reminderManagementApi.js";
 import { createReminderScheduler } from "./reminderScheduler.js";
 import { scheduleRetentionSweep } from "./retention.js";
+import { createShareApi } from "./shareApi.js";
 import { createTaskApi } from "./taskApi.js";
 
 export function createApp({
@@ -119,6 +120,8 @@ export function createApp({
   // 群聊邀请人类（/api/invites/*、/api/channels/:id/invites|leave、人类移除）：
   // 须先于 humanApi——agents 移除路由靠「非 account id 返回 false」区分。
   const inviteApi = createInviteApi({ db, hub, publicUrl });
+  // 只读分享链接（/api/channels/:id/shares*、/api/shares/:token*）：同样先于 humanApi。
+  const shareApi = createShareApi({ db, hub, publicUrl });
   const attachmentCleanup = setInterval(() => {
     try {
       attachmentStorage.cleanupOrphans(db);
@@ -164,6 +167,7 @@ export function createApp({
     // 审计只读/导出（/api/admin/audit*，仅 admin）：须先于 humanApi。
     createAuditApi({ db }),
     (req, res, url, rawBody) => inviteApi.handle(req, res, url, rawBody, { json }),
+    (req, res, url) => shareApi.handle(req, res, url),
     humanApi,
     createCtlApi({ db, hub, fanout }),
   ];

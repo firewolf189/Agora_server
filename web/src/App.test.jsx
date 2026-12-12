@@ -8,6 +8,13 @@ import { agentPresence } from './presence.js'
 
 vi.mock('./api.js', () => ({ api: vi.fn() }))
 
+// IconSelect 渲染的是 role=combobox 的自定义下拉，`selectOptions` 不再适用。
+// 统一走"点开 → 点选 option"的交互，测试可读性和 buc 保持一致。
+async function chooseRuntime(user, label, scope = screen) {
+  await user.click(scope.getByRole('combobox', { name: 'Runtime' }))
+  await user.click(scope.getByRole('option', { name: label }))
+}
+
 class MockEventSource {
   static instances = []
 
@@ -1034,7 +1041,7 @@ describe('agent resources', () => {
     await user.type(screen.getByLabelText(/Description/), '负责评审代码{enter}输出风险与测试建议')
     expect(await screen.findByDisplayValue('openai/gpt-test')).toBeInTheDocument()
     expect(screen.getByText('Live model detection completed. Runtime configuration is ready.')).toBeInTheDocument()
-    await user.selectOptions(screen.getByLabelText('Runtime'), 'pi')
+    await chooseRuntime(user, 'Pi')
     expect(await screen.findByDisplayValue('deepseek/deepseek-test')).toBeInTheDocument()
     await user.clear(screen.getByLabelText('Model'))
     await user.type(screen.getByLabelText('Model'), 'custom/provider/model')
@@ -1111,7 +1118,7 @@ describe('agent resources', () => {
     await user.type(screen.getByLabelText('Display name'), '首席 Coder')
     await user.clear(screen.getByLabelText(/Description/))
     await user.type(screen.getByLabelText(/Description/), '新职责{enter}输出测试结果')
-    await user.selectOptions(screen.getByLabelText('Runtime'), 'pi')
+    await chooseRuntime(user, 'Pi')
     expect(await screen.findByDisplayValue('deepseek/deepseek-test')).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Save and restart agent' }))
 
@@ -1188,13 +1195,15 @@ describe('agent resources', () => {
     await user.click(await screen.findByRole('button', { name: 'Add agent' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add agent' })
     expect(await within(dialog).findByText(/configuration is incomplete/)).toBeInTheDocument()
-    expect(within(dialog).getByRole('option', { name: 'Codex' })).toHaveValue('codex')
-    await user.selectOptions(within(dialog).getByLabelText('Runtime'), 'pi')
-    expect(await within(dialog).findByText(/no models were returned/)).toBeInTheDocument()
-    await user.selectOptions(within(dialog).getByLabelText('Runtime'), 'builtin')
-    expect(await within(dialog).findByText(/machine is offline/)).toBeInTheDocument()
-    await user.selectOptions(within(dialog).getByLabelText('Runtime'), 'kimi-sdk')
-    expect(await within(dialog).findByText(/Model detection timed out/)).toBeInTheDocument()
-    expect(within(dialog).getByRole('option', { name: 'Kimi Code' })).toHaveValue('kimi-sdk')
+    const scope = within(dialog)
+    const runtimeSelect = scope.getByRole('combobox', { name: 'Runtime' })
+    expect(runtimeSelect).toHaveValue('codex')
+    await chooseRuntime(user, 'Pi', scope)
+    expect(await scope.findByText(/no models were returned/)).toBeInTheDocument()
+    await chooseRuntime(user, 'Built-in Pi', scope)
+    expect(await scope.findByText(/machine is offline/)).toBeInTheDocument()
+    await chooseRuntime(user, 'Kimi Code', scope)
+    expect(await scope.findByText(/Model detection timed out/)).toBeInTheDocument()
+    expect(runtimeSelect).toHaveValue('kimi-sdk')
   })
 })

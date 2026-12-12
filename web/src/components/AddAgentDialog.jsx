@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
-import { agentAvatarSrc, DEFAULT_AGENT_AVATAR_URL } from '../avatars.js'
+import { agentAvatarSrc, DEFAULT_AGENT_AVATAR_URL, machineAvatarSrc, runtimeAvatarSrc } from '../avatars.js'
+import { machineDisplayName, machineLabel } from '../machines.js'
 import { validUnicodeName } from '../nameRules.js'
 import { agentDisplayName } from '../presence.js'
 import { runtimeLabel } from '../runtimes.js'
 import { useI18n } from '../i18n.jsx'
 import Avatar from './Avatar.jsx'
 import AvatarPicker from './AvatarPicker.jsx'
+import IconSelect from './IconSelect.jsx'
 
 export default function AddAgentDialog({ computers, initialComputerId, agent = null, onClose, onCreated }) {
   const { t } = useI18n()
@@ -52,6 +54,14 @@ export default function AddAgentDialog({ computers, initialComputerId, agent = n
   const selectedComputer = computers.find((computer) => computer.id === draft.computerId) || null
   const runtimes = selectedComputer?.runtimes || []
   const runtimeAvailable = Boolean(selectedComputer && draft.runtime && runtimes.includes(draft.runtime))
+  // IconSelect 选项集合：label 走 machineDisplayName/runtimeLabel 以保持中英切换，
+  // logo 走 machineAvatarSrc/runtimeAvatarSrc（Devix/FAM 用平台 logo，本地机器回落默认 logo2，
+  // 运行时按 CLI 品牌匹配对应 svg），status 只在机器下拉里有值（Online/Offline/…）。
+  const machineOptions = computers
+    .map((computer) => ({ id: computer.id, label: machineDisplayName(computer, t),
+      logo: machineAvatarSrc(computer), status: machineLabel(computer, t) }))
+  const runtimeOptions = runtimes
+    .map((runtime) => ({ id: runtime, label: runtimeLabel(runtime), logo: runtimeAvatarSrc(runtime) }))
   const initialModelKey = useRef(editing ? `${draft.computerId}:${draft.runtime}` : null)
   const pending = Boolean(pendingAction)
   const cloudRuntime = draft.runtime === 'fam' || draft.runtime === 'cloudagent'
@@ -305,16 +315,12 @@ export default function AddAgentDialog({ computers, initialComputerId, agent = n
                 onChange={(event) => update('displayName', event.target.value)} placeholder={t('Review Agent')} maxLength={128} autoFocus={editing} required
                 aria-invalid={displayNameError ? 'true' : undefined} aria-describedby={displayNameError ? 'agent-display-name-error' : undefined} />
                 {displayNameError && <div id="agent-display-name-error" className="form-error" role="alert">{displayNameError}</div>}</div>
-              <div><label htmlFor="agent-computer">{t('Machine')}</label><select id="agent-computer" data-tour="agent-machine" value={draft.computerId}
-                onChange={(event) => selectComputer(event.target.value)} required>
-                {!computers.length && <option value="">{t('No machines')}</option>}
-                {computers.map((computer) => <option key={computer.id} value={computer.id}>{computer.displayName || computer.name} · {computer.status}</option>)}
-              </select></div>
-              <div><label htmlFor="agent-runtime">{t('Runtime')}</label><select id="agent-runtime" data-tour="agent-runtime" value={draft.runtime}
-                onChange={(event) => selectRuntime(event.target.value)} disabled={!runtimes.length} required>
-                {!runtimes.length && <option value="">{t('No runtimes reported')}</option>}
-                {runtimes.map((runtime) => <option key={runtime} value={runtime}>{runtimeLabel(runtime)}</option>)}
-              </select></div>
+              <IconSelect id="agent-computer" tour="agent-machine" label={t('Machine')}
+                value={draft.computerId} options={machineOptions}
+                placeholder={t('No machines')} onChange={selectComputer} disabled={!computers.length} />
+              <IconSelect id="agent-runtime" tour="agent-runtime" label={t('Runtime')}
+                value={draft.runtime} options={runtimeOptions}
+                placeholder={t('No runtimes reported')} onChange={selectRuntime} disabled={!runtimes.length} />
             </div>
             <label htmlFor="agent-description">{t('Description')} {!editing && <span>({t('required')})</span>}</label>
             <textarea id="agent-description" data-tour="agent-description" value={draft.description} rows={6} maxLength={4000} required={!editing}

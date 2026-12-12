@@ -1,0 +1,7 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+  <!-- Cursor (isometric cube with shaded facets, original vector recreation) -->
+  <path d="M12 3.2 20.4 8 20.4 16 12 20.8 3.6 16 3.6 8Z" fill="none" stroke="#2a2d34" stroke-width="0.9" stroke-linejoin="round"/>
+  <path d="M12 3.2 20.4 8 12 12.8 3.6 8Z" fill="#e6e8ec"/>
+  <path d="M3.6 8 12 12.8 12 20.8 3.6 16Z" fill="#a9aeb8"/>
+  <path d="M20.4 8 20.4 16 12 20.8 12 12.8Z" fill="#6b7078"/>
+</svg>

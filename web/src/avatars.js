@@ -40,3 +40,28 @@ export function machineAvatarSrc(machine) {
   if (machine?.serverManaged) return FAM_MACHINE_AVATAR_URL
   return DEFAULT_AGENT_AVATAR_URL
 }
+
+// 运行时品牌 logo：给「创建/编辑 Agent」下拉里每个 runtime 前置一枚 12-18px 图标。
+// 与后端 runtimeLabel 集合对齐；未列出的 runtime 返回 null，由调用方决定是否回退。
+const runtimeAvatars = {
+  cloudagent: DEVIX_MACHINE_AVATAR_URL,
+  fam: FAM_MACHINE_AVATAR_URL,
+  codex: '/app/avatars/codex.svg',
+  claude: '/app/avatars/claude.svg',
+  'claude-code': '/app/avatars/claude.svg',
+  gemini: '/app/avatars/gemini.svg',
+  cursor: '/app/avatars/cursor.svg',
+  pi: '/app/avatars/pi.svg',
+  opencode: '/app/avatars/opencode.svg',
+  kimi: '/app/avatars/kimi.svg',
+  'kimi-sdk': '/app/avatars/kimi.svg',
+  builtin: '/app/avatars/builtin.svg',
+  grok: '/app/avatars/grok.svg',
+  antigravity: '/app/avatars/antigravity.svg',
+  copilot: '/app/avatars/copilot.svg',
+  qoder: '/app/avatars/qoder.svg',
+}
+
+export function runtimeAvatarSrc(runtime) {
+  return Object.hasOwn(runtimeAvatars, runtime) ? runtimeAvatars[runtime] : null
+}

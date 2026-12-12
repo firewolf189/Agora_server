@@ -1,0 +1,12 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+  <!-- Gemini spark (simplified original vector recreation) -->
+  <defs>
+    <linearGradient id="gemini-paint" x1="3" y1="21" x2="21" y2="3" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1B6FE3"/>
+      <stop offset=".45" stop-color="#8A5CF0"/>
+      <stop offset=".78" stop-color="#D96570"/>
+      <stop offset="1" stop-color="#E8A33D"/>
+    </linearGradient>
+  </defs>
+  <path d="M12 1C12.9 7.1 16.9 11.1 23 12 16.9 12.9 12.9 16.9 12 23 11.1 16.9 7.1 12.9 1 12 7.1 11.1 11.1 7.1 12 1Z" fill="url(#gemini-paint)"/>
+</svg>

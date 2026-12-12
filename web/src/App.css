@@ -7453,3 +7453,170 @@ button.task-badge:hover {
   color: var(--text-strong);
   font-size: 17px;
 }
+
+/* IconSelect：创建/编辑 Agent 里替代原生 <select> 的自定义下拉，选项前带
+   机器/运行时品牌 logo。样式与 .resource-form select 视觉一致（同 font-size /
+   border / radius / padding），差异只在触发按钮内可放 img 与右侧 status。 */
+.machine-select {
+  position: relative;
+  min-width: 0;
+}
+
+.machine-select-trigger,
+.machine-select-options > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-strong);
+  font-size: 11px;
+  text-align: start;
+}
+
+.machine-select-trigger {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.machine-select-trigger:disabled { cursor: default; opacity: .65; }
+.machine-select-logo { display: inline-grid; place-items: center; flex: 0 0 18px; height: 18px; }
+.machine-select-logo img { width: 18px; height: 18px; object-fit: contain; }
+.machine-select-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.machine-select-status { flex: none; color: var(--text-muted); font-size: 10px; }
+.machine-select-chevron {
+  flex: 0 0 6px;
+  height: 6px;
+  margin-inline-start: auto;
+  margin-block-start: -3px;
+  border: solid var(--text-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.machine-select-options {
+  position: absolute;
+  z-index: 2;
+  inset: calc(100% + 4px) 0 auto;
+  max-height: min(240px, 38dvh);
+  margin: 0;
+  padding: 4px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow);
+  list-style: none;
+}
+
+.machine-select-options > li { min-height: 34px; padding: 5px 7px; border-radius: 5px; cursor: pointer; }
+.machine-select-options > li[data-active='true'] { background: var(--accent-soft); }
+.machine-select-options > li[aria-selected='true'] { font-weight: 650; }
+.machine-select-options .machine-select-status { margin-inline-start: auto; }
+
+.share-dialog {
+  max-width: 520px;
+}
+
+.share-dialog-body {
+  display: grid;
+  gap: 10px;
+  padding: 16px 20px 20px;
+}
+
+.share-empty {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.share-empty p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.share-link-label {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.share-link-row {
+  display: flex;
+  gap: 8px;
+}
+
+.share-link-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text-strong);
+  background: var(--surface);
+  font-size: 12px;
+}
+
+.share-meta {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.share-shell {
+  display: flex;
+  height: 100dvh;
+  flex-direction: column;
+  background: var(--surface);
+}
+
+.share-main {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.share-badge {
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.share-notice {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.share-loading {
+  flex: 1 1 auto;
+}
+
+.share-error-card {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  max-width: 420px;
+  margin: auto;
+  padding: 28px 32px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-raised);
+  text-align: center;
+}
+
+.share-error-card h1 {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 17px;
+}

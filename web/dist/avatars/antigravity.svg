@@ -1,0 +1,12 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+  <!-- Antigravity (simplified rainbow arch, original vector recreation) -->
+  <defs>
+    <linearGradient id="ag-paint" x1="12" y1="3" x2="12" y2="21" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F5A623"/>
+      <stop offset=".3" stop-color="#E8503A"/>
+      <stop offset=".62" stop-color="#8E5AD9"/>
+      <stop offset="1" stop-color="#2D7DF6"/>
+    </linearGradient>
+  </defs>
+  <path d="M4.6 21C4.6 11 7.6 3.6 12 3.6S19.4 11 19.4 21" fill="none" stroke="url(#ag-paint)" stroke-width="4.2" stroke-linecap="round"/>
+</svg>

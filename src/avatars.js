@@ -50,3 +50,17 @@ export function channelAvatarValue(value) {
   }
   return url;
 }
+
+// 人类用户头像：与 Agent 共用同一份预设白名单 + 上传 URL。空值回落 null（前端
+// Avatar 组件在无头像时显示首字母，与原行为一致）。用于 PATCH /api/auth/avatar。
+export function humanAvatarValue(value) {
+  if (value == null || value === "") return null;
+  const url = typeof value === "string" ? value.trim() : "";
+  if (!AGENT_AVATAR_PRESETS.includes(url) && !UPLOADED_AVATAR_RE.test(url)) {
+    const error = new Error("avatarUrl must be a preset or uploaded avatar");
+    error.statusCode = 400;
+    error.code = "invalid_avatar";
+    throw error;
+  }
+  return url;
+}

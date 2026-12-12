@@ -19,10 +19,15 @@ function isInlineImage(attachment) {
     && Number(attachment.sizeBytes) <= MAX_INLINE_IMAGE_BYTES
 }
 
-function attachmentUrl(attachment, inline = false) {
+function attachmentUrl(attachment, inline = false, shareToken = null) {
   // <img>/<iframe>/<a download> cannot send Authorization headers; the session
-  // rides along as ?token= instead.
-  return withToken(`/api/attachments/${encodeURIComponent(attachment.id)}${inline ? '?disposition=inline' : ''}`)
+  // rides along as ?token= instead. 只读分享页额外带 ?share= 证明该附件在
+  // 分享会话范围内（服务端按分享 token 校验，不要求成员资格）。
+  const params = new URLSearchParams()
+  if (inline) params.set('disposition', 'inline')
+  if (shareToken) params.set('share', shareToken)
+  const query = params.toString()
+  return withToken(`/api/attachments/${encodeURIComponent(attachment.id)}${query ? `?${query}` : ''}`)
 }
 
 // Legacy uploads stored .html as octet-stream; recognize them by extension so
@@ -47,7 +52,7 @@ function fileSize(value) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function AttachmentPreview({ attachment, onClose }) {
+function AttachmentPreview({ attachment, onClose, shareToken = null }) {
   const { t } = useI18n()
   const titleId = useId()
   const isImage = IMAGE_MIME_TYPES.has(attachment.mimeType)
@@ -67,7 +72,7 @@ function AttachmentPreview({ attachment, onClose }) {
     // bytes never pass through this page's JS.
     if (isImage || isHtml) return undefined
     const controller = new AbortController()
-    fetch(attachmentUrl(attachment, true), { signal: controller.signal })
+    fetch(attachmentUrl(attachment, true, shareToken), { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error(`Request failed (${response.status})`)
         return response.text()
@@ -79,7 +84,7 @@ function AttachmentPreview({ attachment, onClose }) {
         }
       })
     return () => controller.abort()
-  }, [attachment, isImage, isHtml])
+  }, [attachment, isImage, isHtml, shareToken])
 
   return (
     <div className="dialog-backdrop attachment-preview-backdrop" role="presentation" onMouseDown={(event) => {
@@ -96,12 +101,12 @@ function AttachmentPreview({ attachment, onClose }) {
             aria-label={t('Close attachment preview')}>×</button>
         </header>
         <div className="attachment-preview-content">
-          {isImage && <img className="attachment-image-preview" src={attachmentUrl(attachment, true)} alt={attachment.filename} />}
+          {isImage && <img className="attachment-image-preview" src={attachmentUrl(attachment, true, shareToken)} alt={attachment.filename} />}
           {/* Untrusted HTML: scripts may run for embedded charts, but without
               allow-same-origin they cannot touch cookies, storage, or this page.
               The server also sends CSP sandbox as a second layer. */}
           {isHtml && (
-            <iframe className="attachment-html-preview" src={attachmentUrl(attachment, true)}
+            <iframe className="attachment-html-preview" src={attachmentUrl(attachment, true, shareToken)}
               sandbox="allow-scripts" title={attachment.filename} />
           )}
           {!isImage && !isHtml && textState.status === 'loading' && <div className="empty-state" role="status">{t('Loading preview…')}</div>}
@@ -120,11 +125,11 @@ function AttachmentPreview({ attachment, onClose }) {
         </div>
         <footer className="attachment-preview-footer">
           {isHtml && (
-            <a className="attachment-open-tab" href={attachmentUrl(attachment, true)} target="_blank" rel="noopener">
+            <a className="attachment-open-tab" href={attachmentUrl(attachment, true, shareToken)} target="_blank" rel="noopener">
               {t('Open in new tab')}
             </a>
           )}
-          <a className="primary-action" href={attachmentUrl(attachment)} download={attachment.filename}>
+          <a className="primary-action" href={attachmentUrl(attachment, false, shareToken)} download={attachment.filename}>
             {t('Download')}
           </a>
         </footer>
@@ -181,7 +186,7 @@ function InlineImage({ attachment, onOpen, onError }) {
 // renderMeta/renderActions are optional so message bubbles keep their original
 // markup while the channel file panel can add provenance and a jump action.
 // inlineImages 只在聊天气泡开启；文件面板保持卡片列表，不预载任何图片字节。
-export default function AttachmentList({ attachments = [], renderMeta = null, renderActions = null, label = null, inlineImages = false }) {
+export default function AttachmentList({ attachments = [], renderMeta = null, renderActions = null, label = null, inlineImages = false, shareToken = null }) {
   const { t } = useI18n()
   const [selected, setSelected] = useState(null)
   const [inlineFailed, setInlineFailed] = useState(() => new Set())
@@ -213,7 +218,7 @@ export default function AttachmentList({ attachments = [], renderMeta = null, re
                     {t('Preview')}
                   </button>
                 )}
-                <a href={attachmentUrl(attachment)} download={attachment.filename}
+                <a href={attachmentUrl(attachment, false, shareToken)} download={attachment.filename}
                   aria-label={t('Download {name}', { name: attachment.filename })}>
                   {t('Download')}
                 </a>
@@ -223,7 +228,7 @@ export default function AttachmentList({ attachments = [], renderMeta = null, re
           )
         ))}
       </div>
-      {selected && <AttachmentPreview key={selected.id} attachment={selected} onClose={() => setSelected(null)} />}
+      {selected && <AttachmentPreview key={selected.id} attachment={selected} shareToken={shareToken} onClose={() => setSelected(null)} />}
     </>
   )
 }

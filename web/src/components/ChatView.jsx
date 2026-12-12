@@ -12,6 +12,7 @@ import SidebarSection from './SidebarSection.jsx'
 import ResizeHandle from './ResizeHandle.jsx'
 import Avatar from './Avatar.jsx'
 import AvatarPicker from './AvatarPicker.jsx'
+import ShareDialog from './ShareDialog.jsx'
 import { agentAvatarSrc, channelAvatarSrc, CHANNEL_AVATAR_PRESETS, DEFAULT_AGENT_AVATAR_URL } from '../avatars.js'
 import { agentDisplayName, agentPresence } from '../presence.js'
 import { runtimeLabel } from '../runtimes.js'
@@ -269,6 +270,8 @@ export default function ChatView({
   const [tasksRevision, setTasksRevision] = useState(0)
   const [taskFocus, setTaskFocus] = useState(null)
   const [locateRequest, setLocateRequest] = useState(null)
+  // 只读分享：ChatView 顶栏 & ContextPanel 话题头都会 setShareTarget 唤起 ShareDialog。
+  const [shareTarget, setShareTarget] = useState(null)
   const scrollPositions = useRef(new Map())
   // 与 Conversation 共享：useConversation 依据它决定是否裁剪消息窗口。
   const stickToBottom = useRef(true)
@@ -743,6 +746,11 @@ export default function ChatView({
                 {t('Agent details')}
               </button>
             )}
+            {selected && (
+              <button type="button" className="header-button" onClick={() => setShareTarget(selected)}>
+                {t('Share')}
+              </button>
+            )}
             {!isMobile && <div className={`live-badge ${conversation.connection}`}><span className={`status-dot ${conversation.connection}`}></span>
               {conversation.connection === 'live' ? t('Live') : t('Reconnecting')}
             </div>}
@@ -775,8 +783,9 @@ export default function ChatView({
         onOpenAgent={setAgentDetailId} tasksRevision={tasksRevision} taskFocus={taskFocus}
         onTaskChanged={handleTaskChanged} onRead={unread?.refresh}
         onTaskLocateMessage={locateTaskMessage} onOpenTask={(message) => openTask(message.channelId, message.task?.taskNumber)}
-        onLeftChannel={handleLeftChannel} />}
+        onLeftChannel={handleLeftChannel} onShare={setShareTarget} />}
       </>}
+      {shareTarget && <ShareDialog channel={shareTarget} onClose={() => setShareTarget(null)} />}
       {channelDialog && <AddChannelDialog agents={agents} channel={channelDialog.channel}
         channelAgents={channelDialog.channel ? channelAgents : []} onClose={() => setChannelDialog(null)} onSaved={channelSaved} />}
       {sidebarMenu && <SidebarMenu menu={sidebarMenu} t={t}

@@ -9,6 +9,15 @@ export function machineLabel(machine, t = (value) => value) {
   return machine.online ? t('Online') : t('Offline')
 }
 
+// 虚拟云机器（Devix/FAM）的 display_name 由服务端写死，不随界面语言切换。
+// 这里按机器稳定标识在前端翻译，保证中英一致；其它机器沿用存储的展示名。
+export function machineDisplayName(machine, t = (value) => value) {
+  if (!machine) return ''
+  if (machine.name === 'devix-cloud') return t('Devix Cloud Agent')
+  if (machine.name === 'fam-cloud') return t('FAM Cloud Agent')
+  return machine.displayName || machine.name || ''
+}
+
 // 版本比较（1.0.18-agora.2 形）：按 . 与 - 分段，数字段比大小，
 // 字符串段比字典序；缺失段视为 0。candidate 严格更新才返回 true。
 export function versionNewer(candidate, current) {
