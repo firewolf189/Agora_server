@@ -6,6 +6,7 @@
      the whole shell grew past the viewport and pushed the topbar's right
      cluster, the chat header actions and the context panel off-screen. */
   grid-template-columns: minmax(0, 1fr);
+  height: 100vh; /* vh 兜底：iOS<15.4 不识 dvh */
   height: 100dvh;
   min-height: 560px;
   overflow: hidden;
@@ -416,6 +417,7 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   width: min(var(--drawer-width, 440px), 100vw);
+  height: 100vh; /* vh 兜底：iOS<15.4 不识 dvh */
   height: 100dvh;
   border-left: 1px solid var(--border);
   background: var(--surface-raised);
@@ -2010,6 +2012,7 @@ button.avatar {
 .attachment-preview-dialog {
   display: flex;
   width: min(860px, 100%);
+  max-height: calc(100vh - 48px); /* vh 兜底：iOS<15.4 不识 dvh */
   max-height: calc(100dvh - 48px);
   flex-direction: column;
   overflow: hidden;
@@ -2054,6 +2057,7 @@ button.avatar {
 .attachment-image-preview {
   display: block;
   max-width: 100%;
+  max-height: calc(100vh - 230px); /* vh 兜底：iOS<15.4 不识 dvh */
   max-height: calc(100dvh - 230px);
   margin: 0 auto;
   object-fit: contain;
@@ -2067,6 +2071,7 @@ button.avatar {
   display: block;
   width: 100%;
   height: 100%;
+  min-height: calc(100vh - 230px); /* vh 兜底：iOS<15.4 不识 dvh */
   min-height: calc(100dvh - 230px);
   border: 0;
   background: #fff;
@@ -3544,6 +3549,7 @@ button.upgrade-alert.upgrade-action:disabled {
 
 .resource-dialog {
   width: min(620px, 100%);
+  max-height: calc(100vh - 48px); /* vh 兜底：iOS<15.4 不识 dvh */
   max-height: calc(100dvh - 48px);
   overflow-y: auto;
   border: 1px solid var(--border);
@@ -4046,6 +4052,7 @@ button.upgrade-alert.upgrade-action:disabled {
   }
 
   .resource-dialog {
+    max-height: calc(100vh - 20px); /* vh 兜底：iOS<15.4 不识 dvh */
     max-height: calc(100dvh - 20px);
   }
 
@@ -5791,6 +5798,7 @@ button.avatar:hover {
   .app-shell.mobile-chat-open {
     position: fixed;
     inset: var(--chat-viewport-top, 0px) 0 auto;
+    height: var(--chat-viewport-height, 100vh); /* vh 兜底：iOS<15.4 不识 dvh */
     height: var(--chat-viewport-height, 100dvh);
     grid-template-rows: 0 0 auto minmax(0, 1fr);
     min-height: 0;
@@ -5950,6 +5958,7 @@ button.avatar:hover {
     inset: auto 0 0;
     width: 100%;
     max-width: none;
+    max-height: min(72vh, 560px); /* vh 兜底：iOS<15.4 不识 dvh */
     max-height: min(72dvh, 560px);
     margin: 0;
     padding: 0;
@@ -6832,6 +6841,7 @@ button.task-badge:hover {
    flex + margin:auto 才是真居中；小屏溢出时 auto margin 归 0，退化为顶对齐可滚动。 */
 .join-shell {
   display: flex;
+  min-height: 100vh; /* vh 兜底：iOS<15.4 不识 dvh */
   min-height: 100dvh;
   padding: 24px;
   overflow: auto;
@@ -7410,6 +7420,7 @@ button.task-badge:hover {
 
 .share-shell {
   display: flex;
+  height: 100vh; /* vh 兜底：iOS<15.4 不识 dvh */
   height: 100dvh;
   flex-direction: column;
   background: var(--surface);
@@ -7508,6 +7519,7 @@ button.task-badge:hover {
   position: absolute;
   z-index: 2;
   inset: calc(100% + 4px) 0 auto;
+  max-height: min(240px, 38vh); /* vh 兜底：iOS<15.4 不识 dvh */
   max-height: min(240px, 38dvh);
   margin: 0;
   padding: 4px;
@@ -7577,6 +7589,7 @@ button.task-badge:hover {
 
 .share-shell {
   display: flex;
+  height: 100vh; /* vh 兜底：iOS<15.4 不识 dvh */
   height: 100dvh;
   flex-direction: column;
   background: var(--surface);

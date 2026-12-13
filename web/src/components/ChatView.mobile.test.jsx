@@ -7,6 +7,8 @@ import ChatView from './ChatView.jsx'
 
 vi.mock('../api.js', () => ({ api: vi.fn().mockResolvedValue({ agents: [], humans: [] }) }))
 vi.mock('../hooks/useConversation.js', () => ({
+  MAX_WINDOW_MESSAGES: 500,
+  MOBILE_WINDOW_MESSAGES: 200,
   useConversation: () => ({
     connection: 'live', messages: [], rootMessage: null, hasOlder: false, loading: false,
     loadingOlder: false, sending: false, error: '', fanoutByMessage: {},

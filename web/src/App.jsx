@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import './App.css'
 import { api } from './api.js'
 import { UNAUTHORIZED_EVENT } from './authToken.js'
-import AdminSettingsView from './components/AdminSettingsView.jsx'
+// 管理与引导视图非首屏必需：懒加载独立 chunk，进对应页才拉取。
+const AdminSettingsView = lazy(() => import('./components/AdminSettingsView.jsx'))
 import AgentsView from './components/AgentsView.jsx'
 import AgentActivityDrawer from './components/AgentActivityDrawer.jsx'
 import AgentActivityStrip, { MobileActivitySummary, MobileActivitySheet } from './components/AgentActivityStrip.jsx'
@@ -18,7 +19,7 @@ import ShareView from './components/ShareView.jsx'
 import { readShareToken } from './shareToken.js'
 import { applyTheme, loadTheme } from './theme.js'
 import { MachinesView } from './components/MachinesView.jsx'
-import OnboardingView from './components/OnboardingView.jsx'
+const OnboardingView = lazy(() => import('./components/OnboardingView.jsx'))
 import OnboardingTour from './components/OnboardingTour.jsx'
 import RemindersView from './components/RemindersView.jsx'
 import UserMenu from './components/UserMenu.jsx'
@@ -557,21 +558,25 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
         ) : activeView === 'reminders' ? (
           <RemindersView agents={agents} />
         ) : activeView === 'onboarding' ? (
-          <OnboardingView computers={computers} onChanged={refreshWorkspace}
-            onOpenChannel={(channelId) => {
-              if (channelId) setSelectedChannelId(channelId)
-              setActiveView('chat')
-              setMobileChatOpen(true)
-              setFocusKey((value) => value + 1)
-            }}
-            onSkip={() => setActiveView('chat')} />
+          <Suspense fallback={<div className="empty-state"><strong>{t('Loading…')}</strong></div>}>
+            <OnboardingView computers={computers} onChanged={refreshWorkspace}
+              onOpenChannel={(channelId) => {
+                if (channelId) setSelectedChannelId(channelId)
+                setActiveView('chat')
+                setMobileChatOpen(true)
+                setFocusKey((value) => value + 1)
+              }}
+              onSkip={() => setActiveView('chat')} />
+          </Suspense>
         ) : activeView === 'agents' ? (
           <AgentsView agents={agents} computers={computers} onOpenDm={openDm} boardAgents={activity.agents}
             autoOpenCreate={pendingCreate === 'agent'} onCreateConsumed={consumePendingCreate}
             mobileHeader={resourceHeader} onViewMachines={() => setActiveView('machines')}
             onRefresh={refreshWorkspace} onServerEvent={handleServerEvent} />
         ) : activeView === 'settings' ? (
-          <AdminSettingsView currentUser={currentUser} />
+          <Suspense fallback={<div className="empty-state"><strong>{t('Loading…')}</strong></div>}>
+            <AdminSettingsView currentUser={currentUser} />
+          </Suspense>
         ) : (
           <MachinesView machines={visibleComputers} onCreate={addMachine} onUpdate={updateMachine}
             onDelete={deleteMachine} onViewAgents={() => setActiveView('agents')} onServerEvent={handleServerEvent}

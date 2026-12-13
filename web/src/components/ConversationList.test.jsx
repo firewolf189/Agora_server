@@ -44,11 +44,14 @@ afterEach(() => {
 })
 
 describe('mobile conversation list', () => {
-  it('shows group entries with preview and count, and opens a conversation on tap', async () => {
+  it('defaults to the All segment, shows group entries with preview and unread count, and opens a conversation on tap', async () => {
     const user = userEvent.setup()
-    const props = renderList()
-    expect(screen.getByRole('tab', { name: 'Group chats' })).toHaveAttribute('aria-selected', 'true')
+    const props = renderList({ unreadCounts: { general: 2 } })
+    // 默认 All 段：群聊与私信混排。
+    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('Coder: hello there')).toBeInTheDocument()
+    expect(screen.getByText('Coder')).toBeInTheDocument()
+    expect(screen.getByLabelText('2 unread')).toBeInTheDocument()
     await user.click(screen.getByText('ALL'))
     expect(props.onSelect).toHaveBeenCalledWith('general')
   })
@@ -56,8 +59,10 @@ describe('mobile conversation list', () => {
   it('switches to direct messages, remembers the segment, and falls back to attachment preview', async () => {
     const user = userEvent.setup()
     const props = renderList()
-    await user.click(screen.getByRole('tab', { name: 'Direct messages' }))
-    expect(localStorage.getItem('agora-mobile-list-segment')).toBe('dm')
+    await user.click(screen.getByRole('button', { name: 'Direct messages' }))
+    expect(localStorage.getItem('agora-mobile-conversations-filter')).toBe('dm')
+    // DM 段不显示群聊条目；无文字预览时回落附件占位。
+    expect(screen.queryByText('ALL')).not.toBeInTheDocument()
     expect(screen.getByText('Coder')).toBeInTheDocument()
     expect(screen.getByText('Coder: Attachments')).toBeInTheDocument()
     await user.click(screen.getByText('Coder'))
@@ -66,16 +71,18 @@ describe('mobile conversation list', () => {
     expect(props.onOpenDm).toHaveBeenCalledWith('planner')
     cleanup()
     renderList()
-    expect(screen.getByRole('tab', { name: 'Direct messages' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('button', { name: 'Direct messages' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('routes the add button to channel creation or agent creation per segment', async () => {
+  it('groups segment hides direct entries and the search box filters by name', async () => {
     const user = userEvent.setup()
-    const props = renderList()
-    await user.click(screen.getByRole('button', { name: 'Add channel' }))
-    expect(props.onCreateChannel).toHaveBeenCalled()
-    await user.click(screen.getByRole('tab', { name: 'Direct messages' }))
-    await user.click(screen.getByRole('button', { name: 'Add agent' }))
-    expect(props.onCreateAgent).toHaveBeenCalled()
+    renderList()
+    await user.click(screen.getByRole('button', { name: 'Group chats' }))
+    expect(screen.getByText('ALL')).toBeInTheDocument()
+    expect(screen.queryByText('Coder')).not.toBeInTheDocument()
+    expect(localStorage.getItem('agora-mobile-conversations-filter')).toBe('groups')
+    await user.type(screen.getByRole('searchbox', { name: 'Search conversations' }), 'rese')
+    expect(screen.queryByText('ALL')).not.toBeInTheDocument()
+    expect(screen.getByText('research')).toBeInTheDocument()
   })
 })

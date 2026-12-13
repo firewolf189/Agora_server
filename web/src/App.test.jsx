@@ -759,7 +759,9 @@ describe('chat workspace', () => {
     expect(screen.getByRole('menuitemradio', { name: 'Simplified Chinese' })).toBeInTheDocument()
   })
 
-  it('switches themes from the topbar select and persists the choice', async () => {
+  it('switches themes from the account menu display-mode submenu and persists the choice', async () => {
+    // 现行设计（2b5ee51 起）：主题切换在账号菜单「Display mode」二级菜单里，
+    // 三个 menuitemradio；选中即收起菜单并持久化。
     const backend = createBackend()
     vi.mocked(api).mockImplementation(backend.handle)
     localStorage.removeItem('agora-theme')
@@ -767,13 +769,17 @@ describe('chat workspace', () => {
     const user = userEvent.setup()
     render(<App />)
     await screen.findByRole('heading', { name: '#ALL' })
-    const themeSelect = screen.getByLabelText('Theme')
-    expect(themeSelect).toHaveValue('warm')
-    expect(within(themeSelect).getAllByRole('option').map((option) => option.value)).toEqual(['warm', 'dark', 'blue'])
-    await user.selectOptions(themeSelect, 'dark')
+
+    async function pickTheme(label) {
+      await user.click(screen.getByRole('button', { name: 'Account menu' }))
+      await user.click(screen.getByRole('menuitem', { name: /Display mode/ }))
+      await user.click(screen.getByRole('menuitemradio', { name: label }))
+    }
+
+    await pickTheme('Midnight Black')
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(localStorage.getItem('agora-theme')).toBe('dark')
-    await user.selectOptions(themeSelect, 'blue')
+    await pickTheme('Tech Blue')
     expect(document.documentElement.dataset.theme).toBe('blue')
     expect(localStorage.getItem('agora-theme')).toBe('blue')
   })

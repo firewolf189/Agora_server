@@ -114,6 +114,7 @@ body,
 }
 
 body {
+  min-height: 100vh; /* vh 兜底：iOS<15.4 不识 dvh */
   min-height: 100dvh;
 }
 

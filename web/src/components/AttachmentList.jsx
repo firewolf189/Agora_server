@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { withToken } from '../authToken.js'
 import { acquireInlineBlob } from '../inlineImageCache.js'
 import { useI18n } from '../i18n.jsx'
-import MarkdownContent from './MarkdownContent.jsx'
+import MarkdownContent from './LazyMarkdownContent.jsx'
 
 const MAX_PREVIEW_BYTES = 2 * 1024 * 1024
 const MAX_HTML_PREVIEW_BYTES = 5 * 1024 * 1024

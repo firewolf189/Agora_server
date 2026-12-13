@@ -44,35 +44,21 @@ afterEach(() => {
 })
 
 describe('quick wake-mentions row', () => {
-  it('defaults to collapsed on phones and expands on tap, remembering the choice', async () => {
-    stubMatchMedia(true)
-    const user = userEvent.setup()
-    renderConversation()
-    expect(screen.queryByRole('button', { name: 'Coder' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Wake agents/ }))
-    expect(screen.getByRole('button', { name: 'Coder' })).toBeInTheDocument()
-    expect(localStorage.getItem('agora-quick-mentions-expanded')).toBe('1')
-    await user.click(screen.getByRole('button', { name: 'Collapse wake agents' }))
-    expect(screen.queryByRole('button', { name: 'Coder' })).not.toBeInTheDocument()
-    expect(localStorage.getItem('agora-quick-mentions-expanded')).toBe('0')
-    cleanup()
-    localStorage.setItem('agora-quick-mentions-expanded', '1')
-    renderConversation()
-    expect(screen.getByRole('button', { name: 'Coder' })).toBeInTheDocument()
-  })
-
-  it('auto-expands when the draft contains an @ mention', () => {
+  // 现行设计（3127e16 起）：手机端不渲染快捷唤醒行（垂直空间宝贵），
+  // @ 补全仍可通过输入“@”唤起；桌面端始终显示完整行。
+  it('renders no quick-mentions UI on phones, even when the draft contains an @ mention', () => {
     stubMatchMedia(true)
     renderConversation({ draft: '@Coder help' })
-    expect(screen.getByRole('button', { name: 'Coder' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Coder' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Wake agents/ })).not.toBeInTheDocument()
+    expect(document.querySelector('.quick-mentions')).not.toBeInTheDocument()
   })
 
-  it('keeps the full row on desktop regardless of the stored mobile choice', () => {
+  it('keeps the full row on desktop', () => {
     stubMatchMedia(false)
-    localStorage.setItem('agora-quick-mentions-expanded', '0')
     renderConversation()
     expect(screen.getByRole('button', { name: 'Coder' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Collapse wake agents' })).not.toBeInTheDocument()
+    expect(document.querySelector('.quick-mentions')).toBeInTheDocument()
   })
 })
 

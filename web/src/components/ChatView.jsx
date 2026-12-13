@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { api } from '../api.js'
-import { useConversation } from '../hooks/useConversation.js'
+import { useConversation, MAX_WINDOW_MESSAGES, MOBILE_WINDOW_MESSAGES } from '../hooks/useConversation.js'
 import { validUnicodeName } from '../nameRules.js'
 import Conversation from './Conversation.jsx'
 import ConversationList from './ConversationList.jsx'
@@ -336,6 +336,8 @@ export default function ChatView({
     onMessage: handleMessage, onAgentEvent, onFilesChanged: handleFilesChanged,
     onTaskChanged: handleTaskChanged, onMembership: handleMembership,
     onMembersChanged: handleMembersChanged, stickToBottom, onRead: unread?.refresh,
+    // 手机端 DOM 成本更高：窗口截断收紧到 200 条（桌面 500），裁掉的可靠 Load older 拉回。
+    maxWindow: isMobile ? MOBILE_WINDOW_MESSAGES : MAX_WINDOW_MESSAGES,
   })
 
   const unreadEntry = useRef({ id: null, handled: false })

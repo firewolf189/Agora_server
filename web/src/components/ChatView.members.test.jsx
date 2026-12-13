@@ -9,7 +9,11 @@ import ChatView from './ChatView.jsx'
 // 回归：被禁言者自己的客户端在 channel.members.changed 后必须重取成员，
 // 否则「已禁言」徽章与输入框禁言提示停留在旧数据上，用户不知道自己被禁言。
 vi.mock('../api.js', () => ({ api: vi.fn() }))
-vi.mock('../hooks/useConversation.js', () => ({ useConversation: vi.fn() }))
+vi.mock('../hooks/useConversation.js', () => ({
+  MAX_WINDOW_MESSAGES: 500,
+  MOBILE_WINDOW_MESSAGES: 200,
+  useConversation: vi.fn(),
+}))
 
 const channel = { id: 'ch-1', name: '共享群', kind: 'public', messageCount: 0, memberCount: 2, system: false, editable: true, ownerId: 'h-1' }
 const currentUser = { id: 'h-2', name: 'muyao', displayName: 'Muyao' }

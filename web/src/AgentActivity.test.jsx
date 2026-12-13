@@ -405,15 +405,14 @@ describe('global agent activity strip', () => {
     expect(localStorage.getItem('agora-activity-strip-collapsed')).toBe('0')
   })
 
-  it('defaults to collapsed on phone-width viewports unless the user chose otherwise', async () => {
+  it('phone-width viewports get the mobile summary row instead of the desktop strip', async () => {
+    // 现行设计：手机端不下发桌面长条（.{isMobile && activityStrip}），
+    // 会话列表页头由 MobileActivitySummary 摘要条承载，点开为底部动作单。
     vi.stubGlobal('matchMedia', (query) => ({ matches: query === '(max-width: 700px)', media: query, addEventListener() {}, removeEventListener() {} }))
     await renderWorkspace(createBackend(), { expectChip: false })
-    expect(document.querySelector('.activity-strip')).toHaveAttribute('data-collapsed', 'true')
+    expect(document.querySelector('.activity-strip')).toBeNull()
     expect(screen.queryByRole('button', { name: '查看 测试工程师 的运行详情' })).not.toBeInTheDocument()
-    cleanup()
-    localStorage.setItem('agora-activity-strip-collapsed', '0')
-    await renderWorkspace()
-    expect(document.querySelector('.activity-strip')).toHaveAttribute('data-collapsed', 'false')
+    expect(screen.getByRole('button', { name: /Agent 活动/ })).toBeInTheDocument()
   })
 
   it('reduces to a single low-contrast line when the daemon reports nothing running', async () => {

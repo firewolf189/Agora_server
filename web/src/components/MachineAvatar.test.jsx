@@ -7,7 +7,7 @@ import { MachinesView } from './MachinesView.jsx'
 import MachineStatusList from './MachineStatusList.jsx'
 import { I18nProvider } from '../i18n.jsx'
 import { api } from '../api.js'
-import { DEFAULT_AGENT_AVATAR_URL, DEVIX_MACHINE_AVATAR_URL, FAM_MACHINE_AVATAR_URL } from '../avatars.js'
+import { DEFAULT_AGENT_AVATAR_URL, DEVIX_MACHINE_AVATAR_URL, FAM_MACHINE_AVATAR_URL, machineAvatarSrc } from '../avatars.js'
 
 vi.mock('../api.js', () => ({ api: vi.fn() }))
 vi.mock('../authToken.js', () => ({ withToken: (url) => url }))
@@ -61,14 +61,19 @@ afterEach(() => {
 })
 
 describe('machine avatars', () => {
-  it('AgentsView 机器树按类型渲染平台头像', () => {
+  // B 机资源入口只列可管理机器（machines.js isHostedMachine 过滤 Devix/FAM 托管机），
+  // 平台头像映射由 machineAvatarSrc 纯函数单测覆盖（见本文件末尾用例）。
+  it('AgentsView 机器树只列可管理机器，本机显示默认 logo', () => {
     const { container } = render(
       <I18nProvider>
         <AgentsView agents={[]} computers={machines} onOpenDm={vi.fn()}
           onRefresh={vi.fn().mockResolvedValue(undefined)} onServerEvent={vi.fn()} />
       </I18nProvider>,
     )
-    expect(srcs(container, '.resource-machine-row img.avatar-image')).toEqual(expectedSrcs)
+    expect(srcs(container, '.resource-machine-row img.avatar-image')).toEqual([DEFAULT_AGENT_AVATAR_URL])
+    expect(screen.getAllByText('本机').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Devix云Agent')).not.toBeInTheDocument()
+    expect(screen.queryByText('FAM云Agent')).not.toBeInTheDocument()
   })
 
   it('AgentsView 机器详情头展示对应平台头像', async () => {
@@ -79,10 +84,8 @@ describe('machine avatars', () => {
           onRefresh={vi.fn().mockResolvedValue(undefined)} onServerEvent={vi.fn()} />
       </I18nProvider>,
     )
-    await user.click(screen.getByRole('button', { name: /Devix云Agent/ }))
-    expect(srcs(container, '.resource-detail-header .resource-identity img.avatar-image')).toEqual([DEVIX_MACHINE_AVATAR_URL])
-    await user.click(screen.getByRole('button', { name: /FAM云Agent/ }))
-    expect(srcs(container, '.resource-detail-header .resource-identity img.avatar-image')).toEqual([FAM_MACHINE_AVATAR_URL])
+    await user.click(screen.getByRole('button', { name: /本机/ }))
+    expect(srcs(container, '.resource-detail-header .resource-identity img.avatar-image')).toEqual([DEFAULT_AGENT_AVATAR_URL])
   })
 
   it('MachinesView 卡片头按类型渲染平台头像', () => {
@@ -95,12 +98,21 @@ describe('machine avatars', () => {
     expect(srcs(container, '.machine-card > header img.avatar-image')).toEqual(expectedSrcs)
   })
 
-  it('聊天侧栏机器状态行按类型渲染平台头像', () => {
+  it('聊天侧栏机器状态行只列可管理机器', () => {
     const { container } = render(
       <I18nProvider>
         <MachineStatusList agents={[]} computers={machines} />
       </I18nProvider>,
     )
-    expect(srcs(container, '.machine-status img.avatar-image')).toEqual(expectedSrcs)
+    expect(srcs(container, '.machine-status img.avatar-image')).toEqual([DEFAULT_AGENT_AVATAR_URL])
+    expect(screen.getAllByText('本机').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Devix云Agent')).not.toBeInTheDocument()
+  })
+
+  it('machineAvatarSrc 按机器类型映射平台头像（纯函数）', () => {
+    expect(machineAvatarSrc(machines[0])).toBe(DEFAULT_AGENT_AVATAR_URL)
+    expect(machineAvatarSrc(machines[1])).toBe(DEVIX_MACHINE_AVATAR_URL)
+    expect(machineAvatarSrc(machines[2])).toBe(FAM_MACHINE_AVATAR_URL)
+    expect(machineAvatarSrc(null)).toBe(DEFAULT_AGENT_AVATAR_URL)
   })
 })
