@@ -206,6 +206,8 @@ export function createComputerApi({ db, hub, publicUrl }) {
         displayName: human.display_name || human.name,
         role: req.ctx?.role || "member",
         username: req.ctx?.username || human.name,
+        // 人类头像：与 publicUser 同口径，未设置返回 null，前端 Avatar 回落首字母。
+        avatarUrl: human.avatar_url || null,
       });
       return true;
     }

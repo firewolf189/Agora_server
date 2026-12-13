@@ -94,6 +94,17 @@ test("PATCH accepts any agent preset and persists it; subsequent GET reflects th
   assert.equal(session.body.user.avatarUrl, picked);
 });
 
+test("GET /api/auth/me reflects the avatar after PATCH (web AuthGate 走这个端点)", async (t) => {
+  const { base } = await setup(t);
+  const token = await register(base, "h4b@example.com");
+  const picked = AGENT_AVATAR_PRESETS[3];
+  const patch = await request(base, "/api/auth/avatar", { method: "PATCH", body: { avatarUrl: picked }, token });
+  assert.equal(patch.status, 200);
+  const me = await request(base, "/api/auth/me", { token });
+  assert.equal(me.status, 200);
+  assert.equal(me.body.avatarUrl, picked);
+});
+
 test("PATCH accepts an uploaded-avatar URL shaped as /api/avatars/<32hex>.png", async (t) => {
   const { base } = await setup(t);
   const token = await register(base, "h5@example.com");
