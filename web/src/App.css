@@ -5600,7 +5600,13 @@ button.avatar:hover {
 
   .app-shell {
     min-height: 0;
+    /* viewport-fit=cover 后页面上沿进入刘海/状态条区域：顶栏行高把安全区让出来。 */
+    grid-template-rows: calc(64px + env(safe-area-inset-top, 0px)) auto auto minmax(0, 1fr);
     padding-bottom: calc(var(--mobile-tabbar-h) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-topbar {
+    padding-top: env(safe-area-inset-top, 0px);
   }
 
   .view-nav {

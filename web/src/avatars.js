@@ -2,12 +2,29 @@
 // vite base='/app/'，dev 与产物同前缀）。
 export const DEFAULT_AGENT_AVATAR_URL = '/app/avatars/agora_logo2.png'
 
+// 运行时品牌头像：与「创建/编辑 Agent」下拉同一套 runtime svg，
+// 同时开放给 Agent 与群聊头像备选（与服务端 RUNTIME_AVATAR_PRESETS 一致）。
+export const RUNTIME_AVATAR_PRESETS = [
+  '/app/avatars/antigravity.svg',
+  '/app/avatars/builtin.svg',
+  '/app/avatars/claude.svg',
+  '/app/avatars/copilot.svg',
+  '/app/avatars/cursor.svg',
+  '/app/avatars/gemini.svg',
+  '/app/avatars/grok.svg',
+  '/app/avatars/kimi.svg',
+  '/app/avatars/opencode.svg',
+  '/app/avatars/pi.svg',
+  '/app/avatars/qoder.svg',
+]
+
 export const AGENT_AVATAR_PRESETS = [
   DEFAULT_AGENT_AVATAR_URL,
   '/app/avatars/avada_b1.png',
   '/app/avatars/avada_b2.png',
   '/app/avatars/avada_b3.png',
   '/app/avatars/avada_g1.png',
+  ...RUNTIME_AVATAR_PRESETS,
 ]
 
 // 显示层兜底：存量 Agent 未设置头像时统一显示默认 logo（不回填 DB）；
@@ -16,12 +33,13 @@ export function agentAvatarSrc(member) {
   return member?.avatarUrl || DEFAULT_AGENT_AVATAR_URL
 }
 
-// 频道专属预设：群头像 avada_qun 系列；logo 由「默认」空槽代表（未设置兜底 logo）。
+// 频道专属预设：群头像 avada_qun 系列 + runtime 品牌 svg；logo 由「默认」空槽代表（未设置兜底 logo）。
 export const CHANNEL_AVATAR_PRESETS = [
   '/app/avatars/avada_qun1.png',
   '/app/avatars/avada_qun2.png',
   '/app/avatars/avada_qun3.png',
   '/app/avatars/avada_qun4.png',
+  ...RUNTIME_AVATAR_PRESETS,
 ]
 
 // 频道头像：未设置时显示层兜底默认 logo（与 Agent 同口径，不回填 DB）；

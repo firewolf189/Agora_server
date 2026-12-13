@@ -133,8 +133,12 @@ function useMobileChatViewport(enabled) {
 
     let frame = 0
     let settleTimer = 0
+    let settleTimerLate = 0
     let width = 0
-    let restingHeight = 0
+    // 参照高度：当前宽度下见过的最大可视高度。单调不减——键盘动画途中或
+    // 焦点过渡期的中间值不会污染参照（旧 restingHeight 在 blur 早于键盘收
+    // 起时可能锁住中间高度，导致之后键盘再也识别不出、安全区留白收不回）。
+    let referenceHeight = 0
     let keyboardOpen = false
     function clearGeometry() {
       shell.style.removeProperty('--chat-viewport-height')
@@ -151,16 +155,16 @@ function useMobileChatViewport(enabled) {
       const layout = document.documentElement
       const height = Math.floor(viewport.height)
       if (width !== layout.clientWidth) {
+        // 旋转/分屏改变宽度：参照系重来。
         width = layout.clientWidth
-        restingHeight = height
+        referenceHeight = height
         keyboardOpen = false
       }
+      referenceHeight = Math.max(referenceHeight, height, layout.clientHeight)
       const focused = document.activeElement
       const editing = Boolean(focused?.matches('textarea, input, [contenteditable="true"]') && shell.contains(focused))
       // 高度始终跟随真实可视区；阈值只用于区分键盘与地址栏，决定是否预留底部安全区。
-      keyboardOpen = (editing || keyboardOpen) && Math.max(restingHeight, layout.clientHeight) - height > 120
-      if (!editing && !keyboardOpen) restingHeight = height
-      else restingHeight = Math.max(restingHeight, height)
+      keyboardOpen = (editing || keyboardOpen) && referenceHeight - height > 120
       shell.style.setProperty('--chat-viewport-height', `${height}px`)
       // 壳是 fixed，使用相对布局视口的 offsetTop，不叠加文档滚动量。
       shell.style.setProperty('--chat-viewport-top', `${Math.max(0, viewport.offsetTop)}px`)
@@ -172,8 +176,11 @@ function useMobileChatViewport(enabled) {
     function onFocusChange() {
       schedule()
       clearTimeout(settleTimer)
+      clearTimeout(settleTimerLate)
       // iOS 焦点事件常早于键盘动画；动画结束后再补读一次。
       settleTimer = setTimeout(schedule, 350)
+      // 三方输入法/慢动画可能超过 350ms，再补一刀兜底。
+      settleTimerLate = setTimeout(schedule, 800)
     }
     measure()
     viewport.addEventListener('resize', schedule)
@@ -191,14 +198,55 @@ function useMobileChatViewport(enabled) {
       shell.removeEventListener('focusout', onFocusChange)
       cancelAnimationFrame(frame)
       clearTimeout(settleTimer)
+      clearTimeout(settleTimerLate)
       clearGeometry()
     }
   }, [enabled])
   return shellRef
 }
 
+// 视口诊断浮层：?vpdebug=1 开启（sessionStorage 记住，刷新不丢），?vpdebug=0 关闭。
+// 排查手机软键盘布局时实时显示 visualViewport / clientHeight / 键盘标记，截图即可回传现场。
+function readVpDebug() {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('vpdebug') === '1') { sessionStorage.setItem('vpdebug', '1'); return true }
+    if (params.get('vpdebug') === '0') { sessionStorage.removeItem('vpdebug'); return false }
+    return sessionStorage.getItem('vpdebug') === '1'
+  } catch { return false }
+}
+
+function ViewportDebug({ shellRef }) {
+  const [stats, setStats] = useState(null)
+  useEffect(() => {
+    const id = setInterval(() => {
+      const vv = window.visualViewport
+      const shell = shellRef.current
+      setStats({
+        vvH: vv ? Math.round(vv.height) : -1,
+        vvTop: vv ? Math.round(vv.offsetTop) : -1,
+        scale: vv ? vv.scale.toFixed(3) : '-',
+        docH: document.documentElement.clientHeight,
+        kb: shell?.hasAttribute('data-chat-keyboard') ? 1 : 0,
+        varH: shell?.style.getPropertyValue('--chat-viewport-height') || '-',
+        ae: document.activeElement?.tagName || '-',
+      })
+    }, 300)
+    return () => clearInterval(id)
+  }, [shellRef])
+  if (!stats) return null
+  return (
+    <div aria-hidden="true" style={{ position: 'fixed', zIndex: 9999, top: 2, left: 2, pointerEvents: 'none',
+      background: 'rgb(0 0 0 / 72%)', color: '#7fff7f', font: '10px/1.6 ui-monospace, monospace',
+      padding: '3px 6px', borderRadius: 4, whiteSpace: 'pre' }}>
+      {`vvH ${stats.vvH} top ${stats.vvTop} x${stats.scale} docH ${stats.docH}\nkb ${stats.kb} var ${stats.varH} ae ${stats.ae}`}
+    </div>
+  )
+}
+
 function Workspace({ currentUser, freshSignup, onLogout }) {
   const isMobile = useIsMobile()
+  const vpDebug = useState(readVpDebug)[0]
   const { language, t } = useI18n()
   // 主题偏好本地持久化；applyTheme 同步 <html data-theme> 与存储。
   const [theme, setTheme] = useState(loadTheme)
@@ -460,6 +508,7 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
 
   return (
     <div ref={shellRef} className={chatOpen ? 'app-shell mobile-chat-open' : 'app-shell'}>
+      {vpDebug && <ViewportDebug shellRef={shellRef} />}
       <header className="app-topbar">
         <div className="brand"><img className="brand-mark" src={`${import.meta.env.BASE_URL}agora-mark.png`} alt="" /><div><strong>Agora</strong><span>{t('Manage your agents')}</span></div></div>
         <nav className="view-nav" aria-label={t('Workspace views')}>

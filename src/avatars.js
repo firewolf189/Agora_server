@@ -2,12 +2,29 @@
 // 默认 agora_logo2。人类头像不走此白名单。
 export const DEFAULT_AGENT_AVATAR_URL = "/app/avatars/agora_logo2.png";
 
+// 运行时品牌头像：与「创建/编辑 Agent」下拉同一套 runtime svg
+// （web/public/avatars/，LobeHub/原创矢量）。同时开放给 Agent 与群聊头像备选。
+export const RUNTIME_AVATAR_PRESETS = [
+  "/app/avatars/antigravity.svg",
+  "/app/avatars/builtin.svg",
+  "/app/avatars/claude.svg",
+  "/app/avatars/copilot.svg",
+  "/app/avatars/cursor.svg",
+  "/app/avatars/gemini.svg",
+  "/app/avatars/grok.svg",
+  "/app/avatars/kimi.svg",
+  "/app/avatars/opencode.svg",
+  "/app/avatars/pi.svg",
+  "/app/avatars/qoder.svg",
+];
+
 export const AGENT_AVATAR_PRESETS = [
   DEFAULT_AGENT_AVATAR_URL,
   "/app/avatars/avada_b1.png",
   "/app/avatars/avada_b2.png",
   "/app/avatars/avada_b3.png",
   "/app/avatars/avada_g1.png",
+  ...RUNTIME_AVATAR_PRESETS,
 ];
 
 // 用户上传头像的 URL 形态（avatarStorage 落盘 key 的公开读路径）。
