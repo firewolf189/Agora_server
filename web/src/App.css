@@ -4101,18 +4101,6 @@ button.upgrade-alert.upgrade-action:disabled {
     padding: 18px 16px;
   }
 
-  /* iOS 聚焦 <16px 输入框会自动放大页面——且放大状态在 SPA 内不随路由还原
-     （首次登录 14px 输入框放大后，首页就一直放大溢出）。手机端统一 16px 根治。 */
-  .resource-form input:not([type='checkbox']),
-  .resource-form select,
-  .resource-form textarea,
-  .auth-form input,
-  .files-search input,
-  .membership-add-row select,
-  .activity-nudge textarea,
-  .activity-nudge-target select {
-    font-size: 16px;
-  }
 
   .form-grid {
     grid-template-columns: 1fr;
@@ -7705,4 +7693,23 @@ button.task-badge:hover {
   margin: 0;
   color: var(--text-strong);
   font-size: 17px;
+}
+
+/* ---- 手机端输入框字号兜底（≤700px）----
+   iOS/Android Chrome 聚焦 <16px 输入框会自动放大页面，且放大状态在 SPA 内
+   不随路由还原（登录页 14px 曾把放大带进首页造成溢出）。此块必须位于所有
+   基础规则之后，同特异性下靠顺序压制。 */
+@media (max-width: 700px) {
+  .resource-form input:not([type='checkbox']),
+  .resource-form select,
+  .resource-form textarea,
+  .auth-form input,
+  .files-search input,
+  .membership-add-row select,
+  .activity-nudge textarea,
+  .activity-nudge-target select,
+  /* 登录页语言切换下拉：WebKit/Chrome 对 <16px 的 select 聚焦也会放大页面 */
+  .language-switch {
+    font-size: 16px;
+  }
 }
