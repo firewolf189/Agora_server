@@ -5844,7 +5844,10 @@ button.avatar:hover {
     padding-bottom: 0;
   }
 
-  .app-shell.mobile-chat-open[data-chat-keyboard] .composer-area {
+  .app-shell.mobile-chat-open[data-chat-keyboard] .composer-area,
+  /* 焦点在输入框=软键盘必然弹出：纯 CSS 判定，不依赖 JS 高度阈值时序，
+     作为 data-chat-keyboard 的并轨保险（Chrome iOS 等视口上报有差异时兜住）。 */
+  .app-shell.mobile-chat-open .composer-area:has(textarea:focus) {
     /* 可视区已扣掉键盘，这里不再为底部 Home 指示条重复留位。 */
     padding-bottom: 6px;
   }
