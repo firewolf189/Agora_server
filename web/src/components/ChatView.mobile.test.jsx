@@ -77,6 +77,24 @@ describe('mobile chat navigation', () => {
     expect(props.onMobileChatOpen).toHaveBeenCalledWith(false)
   })
 
+  it('shows the agent activity summary row inside the mobile chat page', () => {
+    // 手机端聊天页顶部也要有活动入口（群聊/私聊同待遇），不用退回列表页。
+    stubMatchMedia(true)
+    const { container } = renderChatView({
+      mobileChatOpen: true,
+      activitySummary: <button type="button" className="mobile-activity-summary">Agent activity</button>,
+    })
+    expect(container.querySelector('.chat-activity-row .mobile-activity-summary')).toBeInTheDocument()
+  })
+
+  it('does not render the activity row on desktop or without a selection', () => {
+    stubMatchMedia(false)
+    const { container } = renderChatView({
+      activitySummary: <button type="button" className="mobile-activity-summary">Agent activity</button>,
+    })
+    expect(container.querySelector('.chat-activity-row')).not.toBeInTheDocument()
+  })
+
   it('keeps the desktop sidebar layout without list page or back button', () => {
     stubMatchMedia(false)
     const { container } = renderChatView()

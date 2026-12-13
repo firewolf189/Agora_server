@@ -4047,13 +4047,51 @@ button.upgrade-alert.upgrade-action:disabled {
     grid-template-columns: 90px minmax(0, 1fr);
   }
 
+  /* 资源对话框手机端全屏化：居中卡片+右上× 不符合手机操作习惯，
+     改为全屏页 + 左上返回箭头（原 × 按钮换形，行为不变）。 */
   .dialog-backdrop {
-    padding: 10px;
+    padding: 0;
+    place-items: stretch;
   }
 
-  .resource-dialog {
-    max-height: calc(100vh - 20px); /* vh 兜底：iOS<15.4 不识 dvh */
-    max-height: calc(100dvh - 20px);
+  .dialog-backdrop .resource-dialog {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .dialog-backdrop .dialog-header {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    align-items: center;
+    gap: 4px;
+  }
+
+  .dialog-backdrop .dialog-header > div {
+    order: 2;
+    min-width: 0;
+  }
+
+  .dialog-backdrop .dialog-header .close-panel {
+    order: 1;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    background: transparent;
+    font-size: 0; /* 藏起 × 字符，改绘返回箭头 */
+  }
+
+  .dialog-backdrop .dialog-header .close-panel::before {
+    content: '';
+    width: 12px;
+    height: 12px;
+    border-bottom: 2.5px solid currentColor;
+    border-left: 2.5px solid currentColor;
+    transform: rotate(45deg);
   }
 
   .dialog-header,
@@ -4061,6 +4099,19 @@ button.upgrade-alert.upgrade-action:disabled {
   .machine-onboarding,
   .creation-result {
     padding: 18px 16px;
+  }
+
+  /* iOS 聚焦 <16px 输入框会自动放大页面——且放大状态在 SPA 内不随路由还原
+     （首次登录 14px 输入框放大后，首页就一直放大溢出）。手机端统一 16px 根治。 */
+  .resource-form input:not([type='checkbox']),
+  .resource-form select,
+  .resource-form textarea,
+  .auth-form input,
+  .files-search input,
+  .membership-add-row select,
+  .activity-nudge textarea,
+  .activity-nudge-target select {
+    font-size: 16px;
   }
 
   .form-grid {
@@ -5808,6 +5859,22 @@ button.avatar:hover {
   .app-shell.mobile-chat-open[data-chat-keyboard] .composer-area {
     /* 可视区已扣掉键盘，这里不再为底部 Home 指示条重复留位。 */
     padding-bottom: 6px;
+  }
+
+  /* 聊天页 Agent 活动摘要行（手机端）：压在会话头与消息区之间。 */
+  .chat-activity-row {
+    flex: 0 0 auto;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .chat-activity-row:empty {
+    display: none; /* 无活动指标时摘要组件返回 null，行本身不露头 */
+  }
+
+  .chat-activity-row .mobile-activity-summary {
+    min-height: 36px;
   }
 
   .app-shell.mobile-chat-open .message-scroll {

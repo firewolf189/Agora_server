@@ -758,6 +758,9 @@ export default function ChatView({
             </div>}
           </ConversationActions>}
         </header>
+        {/* 手机端聊天页顶部的 Agent 活动摘要条（桌面长条的手机端等价物）：
+            私聊/群聊内随时可看点开底部动作单，不用退回列表页。 */}
+        {isMobile && selected && activitySummary && <div className="chat-activity-row">{activitySummary}</div>}
         {actionError && <div className="error-banner" role="alert">{actionError}<button onClick={() => setActionError('')} aria-label={t('Dismiss action error')}>×</button></div>}
         {actionNotice && <div className="notice-banner" role="status">{actionNotice}<button onClick={() => setActionNotice('')} aria-label={t('Dismiss notice')}>×</button></div>}
         <Conversation channel={selected} agents={channelAgents} humans={channelHumans} currentUser={currentUser}

@@ -583,7 +583,8 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
             mobileHeader={resourceHeader} autoOpenCreate={pendingCreate === 'machine'} onCreateConsumed={consumePendingCreate} />
         )}
       </div>
-      {isMobile && activity.available && activitySheet && (resourceView || (activeView === 'chat' && !mobileChatOpen)) && (
+      {/* 聊天页（会话列表与聊天窗口）与资源页都可打开活动动作单。 */}
+      {isMobile && activity.available && activitySheet && (resourceView || activeView === 'chat') && (
         <MobileActivitySheet activity={activity} onClose={closeActivitySheet}
           onOpenAgent={(id) => { closeActivitySheet(); setActivityAgentId(id) }} />
       )}
