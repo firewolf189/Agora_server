@@ -7698,6 +7698,17 @@ button.task-badge:hover {
   font-size: 17px;
 }
 
+/* 视口调试模式（?vpdebug=1）：把我们的页面区域染荧光绿，
+   与键盘/浏览器系统区域（保持灰色）一眼区分。 */
+body.vpdebug .app-shell {
+  outline: 3px solid #39ff14;
+  outline-offset: -3px;
+}
+
+body.vpdebug .composer-area {
+  background: #c8ff00 !important;
+}
+
 /* ---- 手机端输入框字号兜底（≤700px）----
    iOS/Android Chrome 聚焦 <16px 输入框会自动放大页面，且放大状态在 SPA 内
    不随路由还原（登录页 14px 曾把放大带进首页造成溢出）。此块必须位于所有

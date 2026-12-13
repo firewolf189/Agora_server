@@ -219,6 +219,12 @@ function readVpDebug() {
 
 function ViewportDebug({ shellRef }) {
   const [stats, setStats] = useState(null)
+  // 调试模式把我们的页面区域染成荧光绿：空白带变绿=我们的地盘（高度跟踪漏了），
+  // 保持灰色=键盘/浏览器系统区域（页面管不着）。一张截图即可归因。
+  useEffect(() => {
+    document.body.classList.add('vpdebug')
+    return () => document.body.classList.remove('vpdebug')
+  }, [])
   useEffect(() => {
     const id = setInterval(() => {
       const vv = window.visualViewport
