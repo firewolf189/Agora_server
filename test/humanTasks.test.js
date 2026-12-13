@@ -388,3 +388,43 @@ test("metrics count task creation and first acceptance per task", async (t) => {
   const after = computeMetrics(app.db);
   assert.equal(after.tasks.accepted, metrics.tasks.accepted - 1);
 });
+
+test("global /api/tasks aggregates across the caller's channels with reviewable flags", async (t) => {
+  const { app, base, channel, member, memberToken, adminToken: token, agentA } = await setup(t);
+
+  // 任务1：member 认领并提验收（人类创建者=agentA，member 是提交人 → member 不可审，admin 可审）
+  const task1 = await createAgentTask(base, agentA, channel, "聚合-待验收");
+  const n1 = task1.body.tasks[0].taskNumber;
+  await call(base, `/api/channels/${channel.id}/tasks/${n1}/claim`, { method: "POST", token: memberToken });
+  await call(base, `/api/channels/${channel.id}/tasks/${n1}/status`, {
+    method: "POST", token: memberToken, body: { status: "in_review", comment: "做完了" },
+  });
+  // 任务2：保持 todo（无人认领）
+  await createAgentTask(base, agentA, channel, "聚合-待认领");
+
+  // member 视角：两个都在，待验收的 reviewable=false（自己是提交人）
+  const forMember = await call(base, "/api/tasks", { token: memberToken });
+  assert.equal(forMember.status, 200);
+  assert.equal(forMember.body.tasks.length, 2);
+  const mReview = forMember.body.tasks.find((task) => task.taskNumber === n1);
+  assert.equal(mReview.status, "in_review");
+  assert.equal(mReview.reviewable, false);
+  assert.equal(mReview.mine, true);
+  assert.equal(mReview.channelName, "协作频道");
+
+  // admin 视角：reviewable=true 且排最前；stats.review=1
+  const forAdmin = await call(base, "/api/tasks", { token });
+  const aFirst = forAdmin.body.tasks[0];
+  assert.equal(aFirst.taskNumber, n1);
+  assert.equal(aFirst.reviewable, true);
+  assert.equal(forAdmin.body.stats.review, 1);
+
+  // 频道外用户：注册一个不在频道里的新用户，聚合应为空
+  const stranger = registerUser(app.db, {
+    email: "stranger@example.com", password: "password123", displayName: "陌生人",
+  });
+  const strangerToken = createSession(app.db, stranger.accountId).token;
+  const forStranger = await call(base, "/api/tasks", { token: strangerToken });
+  assert.equal(forStranger.status, 200);
+  assert.equal(forStranger.body.tasks.length, 0);
+});

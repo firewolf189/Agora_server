@@ -814,6 +814,46 @@ export function createHumanApi({ db, hub, fanout, publicUrl, codexConfigPath, at
       return true;
     }
 
+    // 全局任务中心聚合：跨「我所在的频道」列出未关闭任务，reviewable 与 web
+    // TaskDetail.canReview 同口径；待我验收置顶，其余按更新时间倒序。
+    if (url.pathname === "/api/tasks" && req.method === "GET") {
+      const human = getMemberById(db, humanId);
+      const accountRole = req.ctx?.role || "member";
+      const channels = listChannels(db, { memberId: human.id });
+      const all = [];
+      for (const channel of channels) {
+        for (const task of listChannelTasks(db, channel.id)) {
+          if (task.status === "closed") continue;
+          const inReview = task.status === "in_review";
+          const notSelfSubmitted = !task.claimed_by_id || task.claimed_by_id !== human.id;
+          const reviewable = inReview && notSelfSubmitted && (task.created_by_type === "agent"
+            || task.created_by_id === human.id || accountRole === "admin"
+            || (channel.owner_id && channel.owner_id === human.id));
+          all.push({
+            ...taskEnvelope(db, task, { viewerId: human.id, channel }),
+            channelId: channel.id,
+            channelName: channel.name,
+            channelKind: channel.kind,
+            reviewable,
+            mine: task.created_by_id === human.id || task.claimed_by_id === human.id,
+          });
+        }
+      }
+      all.sort((a, b) => {
+        if (a.reviewable !== b.reviewable) return a.reviewable ? -1 : 1;
+        return String(b.updatedAt).localeCompare(String(a.updatedAt));
+      });
+      json(res, 200, {
+        tasks: all,
+        stats: {
+          review: all.filter((task) => task.reviewable).length,
+          open: all.filter((task) => task.status !== "done").length,
+          total: all.length,
+        },
+      });
+      return true;
+    }
+
     if (url.pathname === "/api/unread" && req.method === "GET") {
       json(res, 200, unreadSummary(db, humanId));
       return true;

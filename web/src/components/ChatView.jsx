@@ -233,6 +233,8 @@ export default function ChatView({
   loadChannels,
   onAgentEvent,
   focusKey,
+  taskJump = null,
+  onTaskJumpConsumed = null,
   hiddenDms = {},
   onHideDm = () => {},
   unread = null,
@@ -535,6 +537,14 @@ export default function ChatView({
     setTaskFocus({ channelId, taskNumber, nonce: Date.now() })
     setContextPanel({ type: 'tasks', channelId })
   }
+
+  // 任务中心跳转：频道已选中后打开其任务面板并聚焦目标任务，消费完即清空。
+  useEffect(() => {
+    if (!taskJump || selectedChannelId !== taskJump.channelId) return
+    openTask(taskJump.channelId, taskJump.taskNumber)
+    onTaskJumpConsumed?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taskJump, selectedChannelId])
 
   async function convertToTask(message) {
     const channelId = message.channelId || selectedChannelId

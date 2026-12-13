@@ -21,7 +21,7 @@ import { applyTheme, loadTheme } from './theme.js'
 import { MachinesView } from './components/MachinesView.jsx'
 const OnboardingView = lazy(() => import('./components/OnboardingView.jsx'))
 import OnboardingTour from './components/OnboardingTour.jsx'
-import RemindersView from './components/RemindersView.jsx'
+import TasksView from './components/TasksView.jsx'
 import UserMenu from './components/UserMenu.jsx'
 import UnreadMentionsMenu from './components/UnreadMentionsMenu.jsx'
 import { useUnread } from './hooks/useUnread.js'
@@ -265,6 +265,8 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
   const [agents, setAgents] = useState([])
   const [computers, setComputers] = useState([])
   const [selectedChannelId, setSelectedChannelId] = useState(null)
+  // 任务中心跳转意图：{channelId, taskNumber, nonce}，ChatView 消费后清空。
+  const [taskJump, setTaskJump] = useState(null)
   // 手机端聊天页开关：false=会话列表首页，true=聊天页（隐藏底部导航）。
   // PC 端不消费该状态，展示不受影响。
   const [mobileChatOpen, setMobileChatOpen] = useState(false)
@@ -520,7 +522,7 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
         <div className="brand"><img className="brand-mark" src={`${import.meta.env.BASE_URL}agora-mark.png`} alt="" /><div><strong>Agora</strong><span>{t('Manage your agents')}</span></div></div>
         <nav className="view-nav" aria-label={t('Workspace views')}>
           <button type="button" className={activeView === 'chat' ? 'selected' : ''} onClick={() => { setActiveView('chat'); setMobileChatOpen(false) }}>{t('Chat')}</button>
-          <button type="button" className={activeView === 'reminders' ? 'selected' : ''} onClick={() => setActiveView('reminders')}>{t('Reminders')}</button>
+          <button type="button" className={activeView === 'tasks' ? 'selected' : ''} onClick={() => setActiveView('tasks')}>{t('Tasks')}</button>
           {isMobile ? (
             <button type="button" data-tour="resources" className={resourceView ? 'selected' : ''} onClick={() => { if (!resourceView) setActiveView('agents') }}>{t('Resources')}</button>
           ) : <>
@@ -553,6 +555,7 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
       <div className="app-content">
         {loading ? <div className="empty-state"><strong>{t('Loading workspace…')}</strong></div> : activeView === 'chat' ? (
           <ChatView channels={channels} agents={agents} boardAgents={activity.agents} boardNowMs={activity.nowMs} computers={computers} currentUser={currentUser}
+            taskJump={taskJump} onTaskJumpConsumed={() => setTaskJump(null)}
             selectedChannelId={selectedChannelId} onSelectChannel={setSelectedChannelId}
             onOpenDm={openDm} onCreateAgent={startCreateAgent} onCreateMachine={startCreateMachine}
             loadChannels={loadChannels} onAgentEvent={handleServerEvent} focusKey={focusKey}
@@ -561,8 +564,14 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
             mobileChatOpen={mobileChatOpen} onMobileChatOpen={setMobileChatOpen}
             autoOpenCreate={pendingCreate === 'channel'} onCreateConsumed={consumePendingCreate}
             activitySummary={isMobile && activity.available && <MobileActivitySummary counts={activity.counts} onOpen={() => setActivitySheet(true)} />} />
-        ) : activeView === 'reminders' ? (
-          <RemindersView agents={agents} />
+        ) : activeView === 'tasks' ? (
+          <TasksView agents={agents} currentUser={currentUser} tasksRevision={0} onOpenTask={(task) => {
+            // 任务中心跳转：选中频道并进聊天页，ChatView 负责打开任务详情面板。
+            setActiveView('chat')
+            setSelectedChannelId(task.channelId)
+            setMobileChatOpen(true)
+            setTaskJump({ channelId: task.channelId, taskNumber: task.taskNumber, nonce: Date.now() })
+          }} />
         ) : activeView === 'onboarding' ? (
           <Suspense fallback={<div className="empty-state"><strong>{t('Loading…')}</strong></div>}>
             <OnboardingView computers={computers} onChanged={refreshWorkspace}
