@@ -7803,12 +7803,21 @@ body.vpdebug .composer-area {
   gap: 8px;
 }
 
+/* 行 = 标题行 + 元信息行 两行式固定结构，所有任务行样式统一 */
+.task-center-rowwrap {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: stretch;
+  gap: 8px;
+}
+
 .task-center-row {
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 4px;
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -7822,6 +7831,25 @@ body.vpdebug .composer-area {
   border-color: var(--accent-border);
 }
 
+.task-center-line1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.task-center-line2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.task-center-line2 time {
+  margin-left: auto;
+}
+
 .task-center-title {
   flex: 1 1 auto;
   min-width: 0;
@@ -7832,38 +7860,21 @@ body.vpdebug .composer-area {
 }
 
 .task-center-channel {
-  flex: 0 0 auto;
   color: var(--text-muted);
-  font-size: 11px;
 }
 
-.task-center-meta {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  color: var(--text-faint);
-  font-size: 10px;
+.task-center-assignee {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .task-center-accept {
   flex: 0 0 auto;
+  align-self: center;
   padding: 6px 14px;
   font-size: 12px;
-}
-
-@media (max-width: 700px) {
-  .task-center-row {
-    flex-wrap: wrap;
-    row-gap: 4px;
-  }
-
-  .task-center-meta {
-    flex-direction: row;
-    gap: 8px;
-    align-items: center;
-  }
 }
 
 /* 任务中心行展开：全文 + 动作区 */

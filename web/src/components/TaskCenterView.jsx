@@ -91,6 +91,28 @@ export default function TaskCenterView({ currentUser, revision = 0, onOpenTask }
     }
   }
 
+  // 催办：向任务所在频道发一条 @ 认领人的消息（服务端解析提及并通知对方）。
+  async function nudge(task) {
+    const key = `${task.channelId}:${task.taskNumber}`
+    if (busyKey) return
+    setBusyKey(key)
+    setNotice('')
+    const assigneeName = task.claimedByDisplayName || task.claimedByName || ''
+    try {
+      await api(`/api/channels/${encodeURIComponent(task.channelId)}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({
+          content: `@${assigneeName} 任务 #${task.taskNumber}「${task.title}」认领后好久没动静了，请推进一下或转手。`,
+        }),
+      })
+      setNotice(t('Nudged the assignee in the channel.', { number: task.taskNumber }))
+    } catch (reason) {
+      setNotice(errorText(t, reason))
+    } finally {
+      setBusyKey('')
+    }
+  }
+
   async function submitReview(event) {
     event.preventDefault()
     if (!submitTarget || busyKey) return
@@ -130,21 +152,34 @@ export default function TaskCenterView({ currentUser, revision = 0, onOpenTask }
             const myClaim = task.claimedById && task.claimedById === currentUser?.id && task.status === 'in_progress'
             const key = `${task.channelId}:${task.taskNumber}`
             const expanded = expandedKey === key
+            // 推进抓手对创建人/admin 也可见（认领人卡顿时有权催办）。
+            const canNudge = !myClaim && task.status === 'in_progress' && task.claimedById
+              && (task.createdById === currentUser?.id || currentUser?.role === 'admin')
             return (
               <li key={key} className={`task-center-item${expanded ? ' expanded' : ''}`}>
-                <button type="button" className="task-center-row" aria-expanded={expanded}
-                  onClick={() => setExpandedKey(expanded ? '' : key)}>
-                  <TaskBadge status={task.status} />
-                  <span className="task-center-title">#{task.taskNumber} {task.title}
-                    {stalled > 0 && <em className="task-center-stalled">{t('Claimed {days}d, no update', { days: stalled })}</em>}
+                <div className="task-center-rowwrap">
+                  <button type="button" className="task-center-row" aria-expanded={expanded}
+                    onClick={() => setExpandedKey(expanded ? '' : key)}>
+                  <span className="task-center-line1">
+                    <TaskBadge status={task.status} />
+                    <span className="task-center-title">#{task.taskNumber} {task.title}
+                      {stalled > 0 && <em className="task-center-stalled">{t('Claimed {days}d, no update', { days: stalled })}</em>}
+                    </span>
+                    <span className="task-center-chevron" aria-hidden="true">{expanded ? '▴' : '▾'}</span>
                   </span>
-                  <span className="task-center-channel">{task.channelKind === 'dm' ? t('Direct messages') : `#${task.channelName}`}</span>
-                  <span className="task-center-meta">
-                    <small>{task.claimedByDisplayName || task.claimedByName || t('Unassigned')}</small>
+                  <span className="task-center-line2">
+                    <span className="task-center-channel">{task.channelKind === 'dm' ? t('Direct messages') : `#${task.channelName}`}</span>
+                    <span className="task-center-assignee">{task.claimedByDisplayName || task.claimedByName || t('Unassigned')}</span>
                     <time>{fmtTime(task.updatedAt)}</time>
                   </span>
-                  <span className="task-center-chevron" aria-hidden="true">{expanded ? '▴' : '▾'}</span>
                 </button>
+                {task.reviewable && (
+                  <button type="button" className="primary-action task-center-accept"
+                    disabled={busyKey === key} onClick={() => quickAccept(task)}>
+                    {busyKey === key ? t('Saving…') : t('Accept')}
+                  </button>
+                )}
+                </div>
                 {expanded && (
                   <div className="task-center-expand">
                     {task.description && <p className="task-center-description">{task.description}</p>}
@@ -152,12 +187,6 @@ export default function TaskCenterView({ currentUser, revision = 0, onOpenTask }
                       <button type="button" className="secondary-action" onClick={() => onOpenTask?.(task)}>
                         {t('Open in channel')}
                       </button>
-                      {task.reviewable && (
-                        <button type="button" className="primary-action"
-                          disabled={busyKey === key} onClick={() => quickAccept(task)}>
-                          {busyKey === key ? t('Saving…') : t('Accept')}
-                        </button>
-                      )}
                       {myClaim && (
                         <>
                           <button type="button" className="primary-action"
@@ -170,6 +199,12 @@ export default function TaskCenterView({ currentUser, revision = 0, onOpenTask }
                             {t('Release task')}
                           </button>
                         </>
+                      )}
+                      {canNudge && (
+                        <button type="button" className="secondary-action"
+                          disabled={busyKey === key} onClick={() => nudge(task)}>
+                          {busyKey === key ? t('Saving…') : t('Nudge assignee')}
+                        </button>
                       )}
                     </div>
                   </div>

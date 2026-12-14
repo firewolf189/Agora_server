@@ -834,6 +834,8 @@ const zhCN = {
   'Task #{number} released.': '任务 #{number} 已放弃认领。',
   'Task #{number} submitted for review.': '任务 #{number} 已提交验收。',
   'Open in channel': '在频道中打开',
+  'Nudge assignee': '催办',
+  'Nudged the assignee in the channel.': '已在频道里 @ 认领人催办。',
   'Filter tasks by status': '按状态筛选任务',
   'Loading tasks…': '正在加载任务…',
   '{count} tasks · {pending} waiting for acceptance': '{count} 个任务 · {pending} 个待验收',
