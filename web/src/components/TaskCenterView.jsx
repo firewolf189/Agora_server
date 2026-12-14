@@ -13,6 +13,11 @@ export default function TaskCenterView({ currentUser, revision = 0, onOpenTask }
   const [retry, setRetry] = useState(0)
   const [busyKey, setBusyKey] = useState('')
   const [notice, setNotice] = useState('')
+  const [submitTarget, setSubmitTarget] = useState(null)
+  const [submitText, setSubmitText] = useState('')
+  const [formError, setFormError] = useState('')
+  // 展开态：行点击切换展开看全文与全部动作（行高统一，不再有的带按钮有的不带）。
+  const [expandedKey, setExpandedKey] = useState('')
   const requestId = useRef(0)
   const requestKey = `${revision}|${retry}`
 
@@ -45,6 +50,13 @@ export default function TaskCenterView({ currentUser, revision = 0, onOpenTask }
     return { review, mine, active, done }
   }, [state.tasks])
 
+  // 人类认领任务的推进抓手：停滞标记（认领超 2 天无更新）+ 行内提交验收/放弃认领。
+  function stalledDays(task) {
+    if (task.status !== 'in_progress' || !task.claimedAt) return 0
+    const days = Math.floor((Date.now() - Date.parse(task.claimedAt)) / 86_400_000)
+    return days >= 2 ? days : 0
+  }
+
   async function quickAccept(task) {
     const key = `${task.channelId}:${task.taskNumber}`
     if (busyKey) return
@@ -63,6 +75,44 @@ export default function TaskCenterView({ currentUser, revision = 0, onOpenTask }
     }
   }
 
+  async function quickUnclaim(task) {
+    const key = `${task.channelId}:${task.taskNumber}`
+    if (busyKey) return
+    setBusyKey(key)
+    setNotice('')
+    try {
+      await api(`/api/channels/${encodeURIComponent(task.channelId)}/tasks/${task.taskNumber}/unclaim`, { method: 'POST' })
+      setNotice(t('Task #{number} released.', { number: task.taskNumber }))
+      setRetry((value) => value + 1)
+    } catch (reason) {
+      setNotice(errorText(t, reason))
+    } finally {
+      setBusyKey('')
+    }
+  }
+
+  async function submitReview(event) {
+    event.preventDefault()
+    if (!submitTarget || busyKey) return
+    if (!submitText.trim()) { setFormError(t('Describe the conclusion before submitting for review.')); return }
+    const key = `${submitTarget.channelId}:${submitTarget.taskNumber}`
+    setBusyKey(key)
+    setFormError('')
+    try {
+      await api(`/api/channels/${encodeURIComponent(submitTarget.channelId)}/tasks/${submitTarget.taskNumber}/status`, {
+        method: 'POST', body: JSON.stringify({ status: 'in_review', comment: submitText.trim() }),
+      })
+      setNotice(t('Task #{number} submitted for review.', { number: submitTarget.taskNumber }))
+      setSubmitTarget(null)
+      setSubmitText('')
+      setRetry((value) => value + 1)
+    } catch (reason) {
+      setFormError(errorText(t, reason))
+    } finally {
+      setBusyKey('')
+    }
+  }
+
   function fmtTime(value) {
     const date = new Date(value)
     if (Number.isNaN(date.getTime())) return ''
@@ -75,27 +125,58 @@ export default function TaskCenterView({ currentUser, revision = 0, onOpenTask }
       <section className="task-center-group" key={titleKey}>
         <h3>{t(titleKey)} <span className="task-center-count">{tasks.length}</span></h3>
         <ul>
-          {tasks.map((task) => (
-            <li key={`${task.channelId}:${task.taskNumber}`}>
-              <button type="button" className="task-center-row"
-                onClick={() => onOpenTask?.(task)}>
-                <TaskBadge status={task.status} />
-                <span className="task-center-title">#{task.taskNumber} {task.title}</span>
-                <span className="task-center-channel">{task.channelKind === 'dm' ? t('Direct messages') : `#${task.channelName}`}</span>
-                <span className="task-center-meta">
-                  <small>{task.claimedByDisplayName || task.claimedByName || t('Unassigned')}</small>
-                  <time>{fmtTime(task.updatedAt)}</time>
-                </span>
-              </button>
-              {task.reviewable && (
-                <button type="button" className="primary-action task-center-accept"
-                  disabled={busyKey === `${task.channelId}:${task.taskNumber}`}
-                  onClick={() => quickAccept(task)}>
-                  {busyKey === `${task.channelId}:${task.taskNumber}` ? t('Saving…') : t('Accept')}
+          {tasks.map((task) => {
+            const stalled = stalledDays(task)
+            const myClaim = task.claimedById && task.claimedById === currentUser?.id && task.status === 'in_progress'
+            const key = `${task.channelId}:${task.taskNumber}`
+            const expanded = expandedKey === key
+            return (
+              <li key={key} className={`task-center-item${expanded ? ' expanded' : ''}`}>
+                <button type="button" className="task-center-row" aria-expanded={expanded}
+                  onClick={() => setExpandedKey(expanded ? '' : key)}>
+                  <TaskBadge status={task.status} />
+                  <span className="task-center-title">#{task.taskNumber} {task.title}
+                    {stalled > 0 && <em className="task-center-stalled">{t('Claimed {days}d, no update', { days: stalled })}</em>}
+                  </span>
+                  <span className="task-center-channel">{task.channelKind === 'dm' ? t('Direct messages') : `#${task.channelName}`}</span>
+                  <span className="task-center-meta">
+                    <small>{task.claimedByDisplayName || task.claimedByName || t('Unassigned')}</small>
+                    <time>{fmtTime(task.updatedAt)}</time>
+                  </span>
+                  <span className="task-center-chevron" aria-hidden="true">{expanded ? '▴' : '▾'}</span>
                 </button>
-              )}
-            </li>
-          ))}
+                {expanded && (
+                  <div className="task-center-expand">
+                    {task.description && <p className="task-center-description">{task.description}</p>}
+                    <div className="task-center-actions">
+                      <button type="button" className="secondary-action" onClick={() => onOpenTask?.(task)}>
+                        {t('Open in channel')}
+                      </button>
+                      {task.reviewable && (
+                        <button type="button" className="primary-action"
+                          disabled={busyKey === key} onClick={() => quickAccept(task)}>
+                          {busyKey === key ? t('Saving…') : t('Accept')}
+                        </button>
+                      )}
+                      {myClaim && (
+                        <>
+                          <button type="button" className="primary-action"
+                            disabled={busyKey === key}
+                            onClick={() => { setSubmitTarget(task); setSubmitText(''); setFormError('') }}>
+                            {t('Submit for review')}
+                          </button>
+                          <button type="button" className="secondary-action"
+                            disabled={busyKey === key} onClick={() => quickUnclaim(task)}>
+                            {t('Release task')}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </li>
+            )
+          })}
         </ul>
       </section>
     )
@@ -114,6 +195,26 @@ export default function TaskCenterView({ currentUser, revision = 0, onOpenTask }
       {renderSection('My tasks', groups.mine)}
       {renderSection('In progress', groups.active)}
       {renderSection('Completed', groups.done, { collapsible: true })}
+      {submitTarget && (
+        <div className="dialog-backdrop">
+          <section className="resource-dialog" role="dialog" aria-modal="true" aria-labelledby="tc-submit-title">
+            <header className="dialog-header">
+              <div><h2 id="tc-submit-title">{t('Submit for review')} · #{submitTarget.taskNumber}</h2></div>
+              <button type="button" className="close-panel" onClick={() => setSubmitTarget(null)} aria-label={t('Close')}>×</button>
+            </header>
+            <form className="resource-form" onSubmit={submitReview}>
+              <label htmlFor="tc-submit-text">{t('What was done and how was it verified?')}</label>
+              <textarea id="tc-submit-text" rows={4} value={submitText} autoFocus
+                onChange={(event) => { setSubmitText(event.target.value); setFormError('') }} />
+              {formError && <div className="form-error" role="alert">{formError}</div>}
+              <div className="dialog-actions">
+                <button type="button" className="secondary-action" onClick={() => setSubmitTarget(null)}>{t('Cancel')}</button>
+                <button type="submit" className="primary-action" disabled={busyKey}>{busyKey ? t('Saving…') : t('Confirm')}</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </div>
   )
 }

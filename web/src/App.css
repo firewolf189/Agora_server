@@ -7865,3 +7865,42 @@ body.vpdebug .composer-area {
     align-items: center;
   }
 }
+
+/* 任务中心行展开：全文 + 动作区 */
+.task-center-item {
+  flex-direction: column;
+  align-items: stretch !important;
+}
+
+.task-center-chevron {
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
+.task-center-expand {
+  padding: 4px 12px 12px;
+  border-top: 1px dashed var(--border);
+}
+
+.task-center-description {
+  margin: 8px 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.task-center-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.task-center-stalled {
+  margin-left: 8px;
+  color: var(--warning);
+  font-size: 11px;
+  font-style: normal;
+}
