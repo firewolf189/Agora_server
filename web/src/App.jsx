@@ -556,6 +556,7 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
         {loading ? <div className="empty-state"><strong>{t('Loading workspace…')}</strong></div> : activeView === 'chat' ? (
           <ChatView channels={channels} agents={agents} boardAgents={activity.agents} boardNowMs={activity.nowMs} computers={computers} currentUser={currentUser}
             taskJump={taskJump} onTaskJumpConsumed={() => setTaskJump(null)}
+            onBackToTaskCenter={() => setActiveView('tasks')}
             selectedChannelId={selectedChannelId} onSelectChannel={setSelectedChannelId}
             onOpenDm={openDm} onCreateAgent={startCreateAgent} onCreateMachine={startCreateMachine}
             loadChannels={loadChannels} onAgentEvent={handleServerEvent} focusKey={focusKey}

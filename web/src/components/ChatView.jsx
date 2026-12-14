@@ -235,6 +235,7 @@ export default function ChatView({
   focusKey,
   taskJump = null,
   onTaskJumpConsumed = null,
+  onBackToTaskCenter = null,
   hiddenDms = {},
   onHideDm = () => {},
   unread = null,
@@ -539,12 +540,26 @@ export default function ChatView({
   }
 
   // 任务中心跳转：频道已选中后打开其任务面板并聚焦目标任务，消费完即清空。
+  // 同时记下「返回应回任务中心」（不是留在频道里）。
+  const [taskReturnToCenter, setTaskReturnToCenter] = useState(false)
   useEffect(() => {
     if (!taskJump || selectedChannelId !== taskJump.channelId) return
     openTask(taskJump.channelId, taskJump.taskNumber)
+    setTaskReturnToCenter(true)
     onTaskJumpConsumed?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskJump, selectedChannelId])
+
+  // 仅在「离开 tasks 面板」（关闭或切去别的面板）时清除返回意图；
+  // 挂载首帧 contextPanel 仍为 null，不能清（会抹掉刚设置的标记）。
+  const prevPanelRef = useRef(null)
+  useEffect(() => {
+    const prev = prevPanelRef.current
+    prevPanelRef.current = contextPanel
+    if (prev?.type === 'tasks' && (!contextPanel || contextPanel.type !== 'tasks')) {
+      setTaskReturnToCenter(false)
+    }
+  }, [contextPanel])
 
   async function convertToTask(message) {
     const channelId = message.channelId || selectedChannelId
@@ -786,6 +801,7 @@ export default function ChatView({
         min={CONTEXT_MIN} max={contextMax()} defaultWidth={CONTEXT_DEFAULT} onChange={setContextWidth} />}
       {contextPanel && <ContextPanel key={isMobile && contextPanel.type === 'agents' ? contextPanel.channelId : undefined}
         panel={contextPanel} channels={channels} agents={agents} boardAgents={boardAgents} boardNowMs={boardNowMs}
+        taskPanelBack={taskReturnToCenter} onTaskPanelBack={onBackToTaskCenter}
         channelAgents={contextPanel.type === 'thread' ? threadAgents : channelAgents}
         channelHumans={contextPanel.type === 'thread' ? threadHumans : channelHumans}
         currentUser={currentUser} computers={computers} drafts={drafts} onDraftChange={updateDraft}

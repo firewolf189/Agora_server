@@ -48,11 +48,14 @@ export default function ContextPanel({
   onOpenAgent = null,
   onLeftChannel,
   onShare = null,
+  taskPanelBack = false,
+  onTaskPanelBack = null,
 }) {
   const { t } = useI18n()
   const isMobile = useIsMobile()
   const mobileMembers = isMobile && panel.type === 'agents'
-  const compactHeader = isMobile && (panel.type === 'files' || panel.type === 'thread' || mobileMembers)
+  // 手机端统一紧凑头（返回箭头）：files/thread/members/tasks 面板都吃。
+  const compactHeader = isMobile && (panel.type === 'files' || panel.type === 'thread' || mobileMembers || panel.type === 'tasks')
   const [memberPage, setMemberPage] = useState(null)
   const [candidate, setCandidate] = useState('')
   const [membershipBusy, setMembershipBusy] = useState('')
@@ -213,8 +216,14 @@ export default function ContextPanel({
     <aside className="context-panel" aria-label={title}>
       <header className={`context-header${compactHeader ? ' context-header-compact' : ''}`}>
         {compactHeader && <button type="button" className="mobile-back"
-          onClick={() => mobileMembers && memberPage ? openMemberPage(null) : onClose()}
-          aria-label={t(mobileMembers && memberPage ? 'Back to group members' : 'Back to conversation')} autoFocus>
+          onClick={() => {
+            if (mobileMembers && memberPage) { openMemberPage(null); return }
+            // 从任务中心跳进频道任务面板时，返回直接回任务中心（不是留在频道里）。
+            if (panel.type === 'tasks' && taskPanelBack && onTaskPanelBack) { onTaskPanelBack(); return }
+            onClose()
+          }}
+          aria-label={t(mobileMembers && memberPage ? 'Back to group members'
+            : panel.type === 'tasks' && taskPanelBack ? 'Back to task center' : 'Back to conversation')} autoFocus>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
         </button>}
         <div className={compactHeader ? 'chat-title' : undefined}>

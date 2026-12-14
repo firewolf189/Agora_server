@@ -829,6 +829,7 @@ const zhCN = {
   Reject: '驳回',
   Unassigned: '未认领',
   Dismiss: '关闭',
+  'Back to task center': '返回任务中心',
   'Filter tasks by status': '按状态筛选任务',
   'Loading tasks…': '正在加载任务…',
   '{count} tasks · {pending} waiting for acceptance': '{count} 个任务 · {pending} 个待验收',
