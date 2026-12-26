@@ -1,5 +1,5 @@
 // 一键安装绑定脚本模板：GET /api/computers/:id/install.sh 时动态渲染。
-// 版本与双平台 sha256/size 在生成那一刻从发布 manifest 快照进脚本，
+// 版本与各平台 sha256/size 在生成那一刻从发布 manifest 快照进脚本，
 // 脚本内不做任何 JSON 解析；机器名同样在生成时嵌入，改名不影响已下载脚本。
 function shq(value) {
   return `'${String(value).replaceAll("'", "'\\''")}'`;
@@ -8,6 +8,10 @@ function shq(value) {
 export function renderInstallScript({ publicUrl, serverSlug, machineName, machineId, version, targets }) {
   const mac = targets["darwin-arm64"];
   const linux = targets["linux-x64"];
+  const arm64 = targets["linux-arm64"];
+  const arm64Ready = arm64 && typeof arm64.file === "string" && /^[\w.-]+$/.test(arm64.file)
+    && typeof arm64.sha256 === "string" && /^[0-9a-f]{64}$/.test(arm64.sha256)
+    && Number.isInteger(arm64.size) && arm64.size > 0;
   return `#!/bin/bash
 # Agora 一键安装绑定脚本（服务端动态生成，请勿手工编辑）
 # 机器: ${machineName} (${machineId})
@@ -48,13 +52,22 @@ case "$(uname -s)-$(uname -m)" in
     SHA=${shq(linux.sha256)}
     SIZE=${Number(linux.size)}
     ;;
+  Linux-aarch64|Linux-arm64)
+    TARGET=linux-arm64
+    ${arm64Ready ? `FILE=${shq(arm64.file)}
+    SHA=${shq(arm64.sha256)}
+    SIZE=${Number(arm64.size)}` : 'fail "发布版本 $VERSION 没有 Linux ARM64 安装包，请联系管理员同步支持该平台的版本。"'}
+    ;;
   *)
-    fail "不支持的平台 $(uname -s)-$(uname -m)，目前仅支持 macOS Apple Silicon 与 Linux x86_64。"
+    fail "不支持的平台 $(uname -s)-$(uname -m)，目前仅支持 macOS Apple Silicon、Linux x86_64 与 Linux ARM64。"
     ;;
 esac
 
 if [ "$(uname -s)" = "Linux" ] && command -v ldd >/dev/null 2>&1 \\
   && ldd --version 2>&1 | head -n 1 | grep -qi musl; then
+  if [ "$TARGET" = "linux-arm64" ]; then
+    fail "检测到 musl libc（如 Alpine），Linux ARM64 安装包仅支持 glibc 发行版（如 Debian/Ubuntu）。"
+  fi
   fail "检测到 musl libc（如 Alpine），当前二进制仅支持 glibc >= 2.17 的发行版（如 CentOS 7+/Ubuntu/Debian）。"
 fi
 

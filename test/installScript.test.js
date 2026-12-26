@@ -18,15 +18,17 @@ const TARGETS = {
   "darwin-arm64": { file: "agora-computer-darwin-arm64", sha256: MAC_SHA, size: 144901744 },
   "linux-x64": { file: "agora-computer-linux-x64", sha256: LINUX_SHA, size: 156576320 },
 };
+const ARM64 = { file: "agora-computer-linux-arm64", sha256: "c".repeat(64), size: 154738696 };
+const THREE_TARGETS = { ...TARGETS, "linux-arm64": ARM64 };
 
 // 沙箱内系统临时目录可能不可写，fixture 放工作区目录并在结束后清理。
-function makeFixture(t, { withRelease = true } = {}) {
+function makeFixture(t, { withRelease = true, targets = TARGETS } = {}) {
   const dir = fs.mkdtempSync(path.join(process.cwd(), ".tmp-install-script-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   if (withRelease) {
     fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ version: VERSION }));
     fs.mkdirSync(path.join(dir, VERSION));
-    fs.writeFileSync(path.join(dir, VERSION, "manifest.json"), JSON.stringify({ targets: TARGETS }));
+    fs.writeFileSync(path.join(dir, VERSION, "manifest.json"), JSON.stringify({ targets }));
   }
   return dir;
 }
@@ -54,7 +56,7 @@ function bashSyntaxOk(t, script) {
 }
 
 test("创建机器返回 one-liner，install.sh 动态生成且快照版本与校验值", async (t) => {
-  const releaseDir = makeFixture(t);
+  const releaseDir = makeFixture(t, { targets: THREE_TARGETS });
   const { base } = await setup(t, { releaseDir });
   const created = await fetch(`${base}/api/computers`, {
     method: "POST",
@@ -87,6 +89,8 @@ test("创建机器返回 one-liner，install.sh 动态生成且快照版本与�
   assert.ok(script.includes(LINUX_SHA));
   assert.ok(script.includes("SIZE=144901744"));
   assert.ok(script.includes("SIZE=156576320"));
+  assert.match(script, /Linux-aarch64\|Linux-arm64\)/);
+  assert.ok(script.includes(`FILE='${ARM64.file}'\n    SHA='${ARM64.sha256}'\n    SIZE=${ARM64.size}`));
   assert.ok(script.includes(`"$SERVER_URL/releases/computer/$VERSION/$FILE"`));
   assert.ok(script.includes('DEST="${AGORA_BIN_DIR:-$HOME/.agora/bin}"'));
   assert.ok(script.includes('export AGORA_HOME="${AGORA_HOME:-$HOME/.agora}"'));
@@ -99,6 +103,48 @@ test("创建机器返回 one-liner，install.sh 动态生成且快照版本与�
   const head = await fetch(`${base}/api/computers/${id}/install.sh`, { method: "HEAD" });
   assert.equal(head.status, 200);
   assert.equal(await head.text(), "");
+});
+
+test("安装脚本按本机架构只选择一个包，旧清单与 ARM64 缺包均有明确行为", () => {
+  const run = (os, arch, targets, libc = "glibc") => {
+    const script = renderInstallScript({
+      publicUrl: PUBLIC_URL, serverSlug: "demo", machineName: "test-box", machineId: "id-1", version: VERSION, targets,
+    });
+    // 在下载处中止，不联网，不进入安装、登录或绑定步骤。
+    const prelude = [
+      'uname() { case "$1" in -s) echo "$TEST_OS";; -m) echo "$TEST_ARCH";; esac; }',
+      'ldd() { echo "$TEST_LIBC"; }',
+      'curl() { printf "download:%s\\n" "${@: -1}"; return 17; }',
+    ].join("\n");
+    return spawnSync("bash", [], {
+      input: `${prelude}\n${script}`,
+      encoding: "utf8",
+      env: { ...process.env, TEST_OS: os, TEST_ARCH: arch, TEST_LIBC: libc },
+    });
+  };
+  for (const [os, arch, target, targets] of [
+    ["Linux", "aarch64", ARM64, THREE_TARGETS],
+    ["Linux", "arm64", ARM64, THREE_TARGETS],
+    ["Linux", "x86_64", TARGETS["linux-x64"], TARGETS],
+    ["Darwin", "arm64", TARGETS["darwin-arm64"], TARGETS],
+  ]) {
+    const result = run(os, arch, targets);
+    assert.equal(result.status, 1, result.stderr);
+    assert.deepEqual(result.stdout.split("\n").filter((line) => line.startsWith("download:")), [
+      `download:${PUBLIC_URL}/releases/computer/${VERSION}/${target.file}`,
+    ]);
+    assert.match(result.stderr, /下载失败/);
+  }
+  for (const [targets, libc, error] of [
+    [TARGETS, "glibc", /没有 Linux ARM64 安装包/],
+    [{ ...THREE_TARGETS, "linux-arm64": { ...ARM64, file: "../wrong" } }, "glibc", /没有 Linux ARM64 安装包/],
+    [THREE_TARGETS, "musl", /Linux ARM64 安装包仅支持 glibc/],
+  ]) {
+    const result = run("Linux", "aarch64", targets, libc);
+    assert.equal(result.status, 1, result.stderr);
+    assert.doesNotMatch(result.stdout, /download:/);
+    assert.match(result.stderr, error);
+  }
 });
 
 test("改名后重新生成的脚本使用新名字；未知机器与缺失发布返回 404", async (t) => {
