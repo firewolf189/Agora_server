@@ -872,7 +872,14 @@ describe('agent presence', () => {
   it('reports connection state only; stale activity frames never read as thinking', () => {
     const activity = { detailKind: 'runtime_error', detail: 'previous failure' }
     expect(agentPresence({ status: 'inactive', started: false, activity }).label).toBe('Offline')
-    expect(agentPresence({ status: 'active', started: true, activity }).label).toBe('Online')
+    // 口径修正（2026-12-26）：active+started 视为工作中（Working），不再笼统叫 Online；
+    // stopped 空闲态为 Idle（在线待命，非掉线）；offline 布尔供统计复用。
+    expect(agentPresence({ status: 'active', started: true, activity }).label).toBe('Working')
+    expect(agentPresence({ status: 'active', started: true, activity }).offline).toBe(false)
+    expect(agentPresence({ lifecycleState: 'stopped' }).label).toBe('Idle')
+    expect(agentPresence({ lifecycleState: 'stopped' }).offline).toBe(false)
+    expect(agentPresence({ lifecycleState: 'machine_offline' }).offline).toBe(true)
+    expect(agentPresence({ lifecycleState: 'start_failed' }).offline).toBe(true)
   })
 })
 

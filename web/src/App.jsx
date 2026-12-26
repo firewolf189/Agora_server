@@ -498,7 +498,7 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
       <h1>{t('Resources')}</h1>
       <div className="mobile-resource-tabs" role="group" aria-label={t('Resources')}>
         {[
-          ['agents', 'Agents', agents.length, agents.filter((agent) => agentPresence(agent).tone === 'active').length],
+          ['agents', 'Agents', agents.length, agents.filter((agent) => !agentPresence(agent).offline).length],
           ['machines', 'Machines', visibleComputers.length, visibleComputers.filter((computer) => computer.online ?? computer.status === 'online').length]
         ].map(([view, label, total, online]) => (
           <button key={view} type="button" data-tour={view} aria-pressed={activeView === view} onClick={() => setActiveView(view)}>

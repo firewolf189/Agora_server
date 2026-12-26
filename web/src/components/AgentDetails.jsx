@@ -11,7 +11,7 @@ export default function AgentDetails({ agent, boardAgent = null, nowMs = null, c
   if (!agent) return <div className="empty-state">{t('Agent not found.')}</div>
   const presence = agentPresence(agent)
   const computer = computers.find((item) => item.id === agent.computerId)
-  const online = presence.tone === 'active'
+  const online = !presence.offline
   const activityTone = !online ? presence.tone
     : boardAgent?.working ? 'thinking'
       : (boardAgent?.holding || boardAgent?.owesReceipt) ? 'held'

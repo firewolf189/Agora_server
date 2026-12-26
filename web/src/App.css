@@ -1488,6 +1488,13 @@ body.resizing-panel iframe {
   box-shadow: 0 0 0 3px var(--success-soft);
 }
 
+/* 工作中（lifecycleState=running）：绿点，与 active 同色；
+   idle（在线空闲）保持默认灰点，与掉线（无点/灰）区分靠消息流红字与头像灰显。 */
+.status-dot.working {
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-soft);
+}
+
 .status-dot.connecting,
 .status-dot.reconnecting,
 .status-dot.thinking {
@@ -1678,6 +1685,12 @@ button.avatar {
   border-color: var(--accent-border);
   color: var(--accent-strong);
   background: var(--accent-soft);
+}
+
+/* 掉线/故障：头像整体灰显（聊天消息流、成员列表等消息头像共用）。 */
+.avatar-offline {
+  filter: grayscale(1);
+  opacity: 0.55;
 }
 
 /* 有图时隐去容器边框与底色，避免图片外再套一层框；
@@ -2582,6 +2595,18 @@ button.avatar {
 .agent-state.active {
   color: var(--success);
   background: var(--success-soft);
+}
+
+/* 工作中（lifecycleState=running）：绿色徽章。 */
+.agent-state.working {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+/* 在线空闲（pi 按需 agent 常态，stopped）：灰徽章，非掉线。 */
+.agent-state.idle {
+  color: var(--text-muted);
+  background: var(--surface-muted);
 }
 
 .agent-state.thinking {
@@ -5560,6 +5585,14 @@ button.avatar:hover {
 
 .sender-link:hover strong {
   text-decoration: underline;
+}
+
+/* 掉线/故障 agent 在消息流里的红字提示（名字旁）。 */
+.sender-presence-offline {
+  color: var(--danger);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
 }
 
 .sidebar-menu {
