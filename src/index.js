@@ -3,6 +3,7 @@ import http from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createActivityBoard } from "./activityBoard.js";
+import { createRunSupervisor } from "./runSupervisor.js";
 import { createAgentApi } from "./agentApi.js";
 import { createAgentManagementApi } from "./agentManagementApi.js";
 import { createAttachmentStorage } from "./attachments.js";
@@ -60,6 +61,7 @@ export function createApp({
   maxAttachmentBytes = config.maxAttachmentBytes,
   activityBoardRefreshMs = 5_000,
   activityBoardThresholds = {},
+  runSupervisorDefaults = {},
   autoResumeCloudAgents = true,
 } = {}) {
   const db = openDatabase({ path: dbPath });
@@ -134,6 +136,10 @@ export function createApp({
   // Reminder 触发引擎：5s 扫描，启动立即补发停机期间错过的任务。
   const reminderScheduler = createReminderScheduler({ db, hub });
   reminderScheduler.start();
+  // 模型报错自动恢复监督：检测到 stalled/runtime-error 信号指向模型 API 报错时
+  // 自动重启 agent 并补发待办投递（限流防抖，详见 runSupervisor.js）。
+  const runSupervisor = createRunSupervisor({ db, hub, board, fanout, defaults: runSupervisorDefaults });
+  runSupervisor.start();
   const handlers = [
     createReleaseStore({ directory: releaseDir }),
     createAuthApi({ db }),
@@ -272,6 +278,7 @@ export function createApp({
     board,
     attachmentStorage,
     reminderScheduler,
+    runSupervisor,
     server,
     // 首启生成的 admin 凭证（测试助手/部署日志用）；非首启 password=null。
     seedAdmin,
@@ -279,6 +286,7 @@ export function createApp({
       if (resumeTimer) clearTimeout(resumeTimer);
       clearInterval(attachmentCleanup);
       reminderScheduler.stop();
+      runSupervisor.stop();
       board.close();
       humanApi.close();
       hub.close();

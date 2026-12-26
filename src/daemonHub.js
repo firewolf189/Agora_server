@@ -459,6 +459,13 @@ export function createDaemonHub({ agentOperationTimeoutMs = 15_000, cloudRunner 
     getUpgradeStatus: base.getUpgradeStatus,
     receiveCloudFrame: base.receiveCloudFrame,
     replayCloudAgent: base.replayCloudAgent,
+    emitActivity(agentId, frame) {
+      base.noteActivity(agentId, {
+        type: "agent:activity",
+        agentId,
+        ...frame,
+      });
+    },
     isStarted(agentId) {
       return stateFor(agentId).started;
     },

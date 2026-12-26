@@ -73,6 +73,16 @@ export function signalTitle(kind, t) {
   return t(titles[kind] || 'Attention signal')
 }
 
+export function modelErrorHint(category, t) {
+  const hints = {
+    model_rejected: 'The model refused this input (content safety). Adjust your wording and send it again.',
+    model_auth: 'The model call was rejected for an authentication issue. Check the model credential.',
+    model_quota: 'The model call hit a quota or rate limit. Try again later.',
+    model_transient: 'The model service had a temporary fault. It may recover on its own.',
+  }
+  return t(hints[category] || 'The model API reported an error.')
+}
+
 export function signalEvidence(signal, t) {
   const metrics = signal?.metrics || {}
   switch (signal?.kind) {
@@ -96,6 +106,10 @@ export function signalEvidence(signal, t) {
         duration: formatDuration(metrics.spanMs, t),
       })
     case 'stalled':
+      if (metrics.errorCategory) {
+        // 模型报错时优先展示可读提示，原始 detail 仍附在后（title 悬停可看全文）。
+        return `${modelErrorHint(metrics.errorCategory, t)}（${t('Raw detail')}: ${metrics.detail || metrics.detailKind || ''}）`
+      }
       return metrics.detail || metrics.detailKind || t('The runtime reported an abnormal state.')
     case 'unobserved':
       return metrics.neverObserved

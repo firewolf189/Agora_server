@@ -4,6 +4,7 @@ import { getComputerById } from "./computers.js";
 import { now } from "./db.js";
 import { getMemberById } from "./members.js";
 import { mentionIdsFromMessage, parseMentions } from "./mentions.js";
+import { classifyModelError } from "./modelErrors.js";
 
 // Every number on the activity board is derived from server-side evidence:
 // daemon activity frames, persisted deliveries and persisted messages. Agents
@@ -540,13 +541,20 @@ export function createActivityBoard({
 
     const stallKind = activity.detailKind;
     if (STALL_KINDS.has(stallKind) || RUNTIME_ERROR_KINDS.has(stallKind)) {
+      const modelError = classifyModelError(activity.detail);
       signals.push({
         kind: "stalled",
         severity: STALL_KINDS.has(stallKind) ? "critical" : "warning",
         since: iso(activity.at),
         ageMs: Math.max(0, nowMs - activity.at),
         signature: `stall:${stallKind}:${activity.launchId || ""}`,
-        metrics: { detailKind: stallKind, detail: activity.detail, launchId: activity.launchId },
+        metrics: {
+          detailKind: stallKind,
+          detail: activity.detail,
+          launchId: activity.launchId,
+          // 模型 API 报错时给出可读类别，供监督器与前端展示提示。
+          ...(modelError.category !== "model_unknown" ? { errorCategory: modelError.category } : {}),
+        },
       });
     }
 

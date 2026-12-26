@@ -1340,6 +1340,9 @@ export function createDaemonHub({
     getUpgradeStatus: (machineId) => upgradeStatus.get(machineId) || null,
     receiveCloudFrame,
     replayCloudAgent,
+    // 服务端自产活动帧注入（如自动恢复监督器的 stalled_recovery/computer_restarted）：
+    // 与 daemon 上行的 agent:activity 同一存储路径，看板下一轮刷新即见。
+    noteActivity,
     disconnectMachine,
     upgrade,
     close() {
