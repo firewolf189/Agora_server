@@ -62,6 +62,16 @@ select:focus-visible {
   gap: 11px;
 }
 
+/* 左上角 logo → 首页宣传页（chencheng 要求） */
+.brand-home {
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+}
+.brand-home:hover {
+  opacity: .88;
+}
+
 .brand-mark {
   width: 44px;
   height: 44px;

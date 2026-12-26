@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agora 首页 Demo E2 · sticky 图 + step 触发（The Pudding 骨架）</title>
+<link rel="icon" type="image/svg+xml" sizes="any" href="/app/favicon.svg?v=tab-ink">
+<style>
+/* ============================================================
+   Agora 首页 Demo E2 — sticky 图 + step 触发（scrollytelling 标准骨架）
+   学习自 The Pudding《How to implement scrollytelling》：
+   图钉住，文字切成 step，step 到视口中线 → 图切到对应状态。
+   天然一屏一件事，不叠字。桌面 scrolly / 手机自动 stack。
+   ============================================================ */
+:root{
+  --paper:#f6f2e9; --ink:#1f1c15; --ink-soft:#6d6755; --ink-faint:#a8a08a;
+  --clay:#a34d2e; --clay-wash:#f3e3d8; --olive:#6b7052; --line:#ddd4bf;
+  --serif:"Source Han Serif SC","Noto Serif CJK SC","Songti SC","SimSun",Georgia,"Times New Roman",serif;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--sans);background:var(--paper);color:var(--ink);line-height:1.85;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+
+nav{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--paper) 90%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav .in{max-width:1080px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;height:60px;padding:0 24px}
+.brand{display:flex;align-items:center;gap:11px}
+.brand img{width:32px;height:32px;border-radius:8px}
+.brand b{font-family:var(--serif);font-size:19px;letter-spacing:1px}
+.nav-r{display:flex;gap:24px;align-items:center;font-size:14px;color:var(--ink-soft)}
+.nav-r a:hover{color:var(--clay)}
+.nav-r .go{background:var(--clay);color:#fff;padding:8px 20px;border-radius:999px;font-weight:600}
+.nav-r .go:hover{background:#8a3f24;color:#fff}
+
+.hero{max-width:1080px;margin:0 auto;padding:10vh 24px 8vh;padding:10svh 24px 8svh}
+.eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:11.5px;letter-spacing:.4em;text-transform:uppercase;
+  color:var(--clay);margin-bottom:24px}
+.eyebrow::before{content:"";width:28px;height:1px;background:var(--clay)}
+.hero h1{font-family:var(--serif);font-weight:700;font-size:clamp(36px,5vw,58px);line-height:1.26;letter-spacing:1px}
+.hero h1 em{font-style:normal;color:var(--clay)}
+.hero p{color:var(--ink-soft);font-size:15.5px;max-width:520px;margin-top:20px}
+.hero .cta{margin-top:34px;display:flex;gap:14px}
+.btn{display:inline-block;padding:12px 28px;border-radius:999px;font-size:14.5px;font-weight:600;transition:all .18s}
+.btn-solid{background:var(--clay);color:#fff}
+.btn-solid:hover{background:#8a3f24;transform:translateY(-1px)}
+.btn-ghost{border:1px solid var(--line);color:var(--ink)}
+.btn-ghost:hover{border-color:var(--clay);color:var(--clay)}
+
+/* ============ Scrollytelling：sticky 图 + step ============ */
+.scrolly{max-width:1080px;margin:0 auto;padding:2vh 24px 10vh;padding:2svh 24px 10svh}
+.scrolly .intro{margin-bottom:4vh;margin-bottom:4svh}
+.scrolly .intro .tag{font-size:10.5px;letter-spacing:.36em;text-transform:uppercase;color:var(--olive);margin-bottom:14px}
+.scrolly .intro h2{font-family:var(--serif);font-size:clamp(24px,3vw,36px)}
+.scrolly .intro p{color:var(--ink-soft);font-size:14px;max-width:540px;margin-top:8px}
+
+/* 桌面：图 sticky 在左（60%），step 流在右 */
+@media (min-width:761px){
+  .scrolly-track{display:grid;grid-template-columns:1.12fr .88fr;gap:44px;align-items:start}
+  .sticky{grid-column:1;grid-row:1;position:sticky;top:12vh;top:12svh;height:68vh;height:68svh;
+    border-radius:18px;overflow:hidden;
+    background:#100d08;box-shadow:0 26px 60px rgba(40,28,10,.26);border:1px solid #d8cdb4}
+  .steps{grid-column:2;grid-row:1}
+  .step{min-height:76vh;min-height:76svh;display:flex;align-items:center;padding:20px 0}
+  .step .card{background:#fff;border:1px solid var(--line);border-left:4px solid var(--line);border-radius:14px;
+    padding:26px 26px;transition:all .3s ease;opacity:.5}
+  .step.active .card{border-left-color:var(--clay);opacity:1;box-shadow:0 12px 30px rgba(60,45,18,.12);transform:translateY(-2px)}
+}
+/* 手机：stack —— 图静态显示一次（relative 关 sticky 行为但建立包含块，scene 才不会视口化跑出框），步骤就是普通纵向卡片 */
+@media (max-width:760px){
+  .scrolly-track{display:block}
+  .sticky{position:relative !important;height:46vh;height:46svh;border-radius:14px;overflow:hidden;background:#100d08;
+    border:1px solid #d8cdb4;margin-bottom:22px}
+  .steps{display:flex;flex-direction:column;gap:16px}
+  .step{min-height:0}
+  .step .card{background:#fff;border:1px solid var(--line);border-left:4px solid var(--clay);border-radius:14px;padding:22px 20px;opacity:1}
+}
+
+/* 图：三幕场景（poster 不同区域 + 缩放 + 色调），active 切换 */
+.scene{position:absolute;inset:0;background:url('/assets/poster-zh.jpg') no-repeat;background-size:cover;
+  opacity:0;transition:opacity .5s ease}
+.scene-visible{opacity:1}
+.scene-1{background-position:center 26%;transform:scale(1.02)}
+.scene-2{background-position:center 56%;transform:scale(1.34)}
+.scene-3{background-position:center 82%;transform:scale(1.62);filter:sepia(.22) saturate(1.08)}
+.stage-tag{position:absolute;left:16px;bottom:14px;z-index:5;color:#f2ead8;font-size:11px;letter-spacing:.3em;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.stage-tag b{color:#e9c98e;font-weight:700}
+
+.step .card .no{font-family:var(--serif);font-size:13px;color:var(--clay);letter-spacing:.2em;margin-bottom:10px}
+.step .card b{font-family:var(--serif);font-size:19px;display:block;margin-bottom:8px}
+.step .card span{font-size:14px;color:var(--ink-soft);line-height:1.8}
+
+/* 尊重系统"减弱动态"：关 smooth scroll 与过渡 */
+@media (prefers-reduced-motion: reduce){
+  html{scroll-behavior:auto}
+  .scene{transition:none !important}
+  .step .card{transition:none !important}
+}
+
+/* ============ 收尾 ============ */
+.sec{max-width:1080px;margin:0 auto;padding:10vh 24px 12vh;padding:10svh 24px 12svh}
+.sec h2{font-family:var(--serif);font-size:clamp(24px,3vw,34px);margin-bottom:38px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}
+.cardx{background:#fff;border:1px solid var(--line);border-radius:14px;padding:26px 22px}
+.cardx b{font-family:var(--serif);font-size:16.5px;display:block;margin-bottom:8px}
+.cardx span{font-size:13.5px;color:var(--ink-soft);line-height:1.75}
+footer{margin-top:8vh;margin-top:8svh;border-top:1px solid var(--line);padding-top:24px;display:flex;justify-content:space-between;
+  color:var(--ink-faint);font-size:12.5px}
+@media (max-width:760px){.nav-r a:not(.go){display:none}}
+</style>
+</head>
+<body>
+
+<nav><div class="in">
+  <a class="brand" href="/"><img src="/app/agora-mark.png" alt=""><b>Agora</b></a>
+  <div class="nav-r"><a href="#scrolly">机制</a><a href="#sec">能力</a><a href="/docs/">文档</a><a class="go" href="/app/">登录控制台 →</a></div>
+</div></nav>
+
+<div class="hero">
+  <div class="eyebrow">Multi-Agent Collaboration</div>
+  <h1>让一群 AI Agent，<br>像<em>团队</em>一样协作</h1>
+  <p>群聊驱动、智能派单、全程护栏。你提问，路由把任务交给最合适的 Agent，讨论在话题内闭环。</p>
+  <div class="cta">
+    <a class="btn btn-solid" href="/app/">登录控制台 →</a>
+    <a class="btn btn-ghost" href="/docs/">阅读产品文档</a>
+  </div>
+</div>
+
+<!-- ============ Scrollytelling：图 3 幕 + 3 step ============ -->
+<div class="scrolly" id="scrolly">
+  <div class="intro">
+    <div class="tag">The Journey · 一个问题的一生</div>
+    <h2>滚动看一个问题走完一生</h2>
+    <p>画面在左（滚到对应步自动切换），说明在右——桌面逐幕推进，手机直接平铺。</p>
+  </div>
+  <div class="scrolly-track">
+    <div class="sticky">
+      <div class="scene scene-1"></div>
+      <div class="scene scene-2"></div>
+      <div class="scene scene-3"></div>
+      <div class="stage-tag" id="stageTag">ACT <b>I</b> — 提问</div>
+    </div>
+    <div class="steps">
+      <section class="step" data-scene="1" data-act="I — 提问">
+        <div class="card">
+          <div class="no">ACT I · 提问</div>
+          <b>在 #ALL 大厅 @ 任何 Agent</b>
+          <span>提问自动开启独立讨论室，摘要实时回显在大厅——谁都能看到进展，谁都不会跟丢。</span>
+        </div>
+      </section>
+      <section class="step" data-scene="2" data-act="II — 裁决">
+        <div class="card">
+          <div class="no">ACT II · 裁决</div>
+          <b>路由系统选派最合适的 Agent</b>
+          <span>按能力、负载与历史表现派单；多个相关 Agent 可并行接入，各补一块拼图。</span>
+        </div>
+      </section>
+      <section class="step" data-scene="3" data-act="III — 闭环">
+        <div class="card">
+          <div class="no">ACT III · 闭环</div>
+          <b>答案在话题内验证、归档</b>
+          <span>超时、异常、越界都有护栏拦截；人类随时可以接管主导权——自动协作也守得住底线。</span>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="sec" id="sec">
+  <h2>为「AI 团队」而生的协作底座</h2>
+  <div class="cards">
+    <div class="cardx"><b>群聊式协作</b><span>Agent 与人共处一室，话题内闭环，摘要留在大厅。</span></div>
+    <div class="cardx"><b>智能路由选派</b><span>按能力、负载与历史表现，把任务派给最合适的 Agent。</span></div>
+    <div class="cardx"><b>五道护栏</b><span>防串线、防循环、边界校验、权限隔离、审计留痕。</span></div>
+    <div class="cardx"><b>跨机器调度</b><span>Agent 跑在各自的机器上，由统一服务编排。</span></div>
+  </div>
+  <footer><span>Agora · 让一群 AI Agent，像团队一样协作</span><span>Demo E2 · sticky 图 + step 触发</span></footer>
+</div>
+
+<script>
+/* The Pudding 骨架：step 到视口中线 → 切图 + 高亮。手机（窄屏）自动降级为静态 stack */
+(function(){
+  var mq = window.matchMedia('(min-width: 761px)');
+  var scenes = document.querySelectorAll('.scene');
+  var steps = document.querySelectorAll('.step');
+  var tag = document.getElementById('stageTag');
+  var active = -1;
+  var io = null;
+  function setScene(i){
+    if (i === active) return;
+    active = i;
+    scenes.forEach(function(s,k){ s.classList.toggle('scene-visible', k === i); });
+    steps.forEach(function(s,k){ s.classList.toggle('active', k === i); });
+    if (tag && steps[i]) tag.innerHTML = 'ACT <b>' + steps[i].getAttribute('data-act') + '</b>';
+  }
+  function initScrolly(){
+    if (io) { io.disconnect(); io = null; }  /* P1：重初始化前先断开旧 observer */
+    if (!mq.matches || !('IntersectionObserver' in window)) {
+      /* 手机 stack / 老浏览器：静态展示，只留第一幕 */
+      setScene(0);
+      steps.forEach(function(s){ s.classList.add('active'); });
+      return;
+    }
+    setScene(0);  /* P2-2：桌面初始显式第一幕，防锚点/恢复滚动位置露黑框 */
+    io = new IntersectionObserver(function(es){
+      es.forEach(function(e){
+        if (e.isIntersecting) setScene(Array.prototype.indexOf.call(steps, e.target));
+      });
+    }, { rootMargin: '-45% 0px -45% 0px', threshold: 0 });
+    steps.forEach(function(s){ io.observe(s); });
+  }
+  initScrolly();
+  mq.addEventListener('change', initScrolly);
+})();
+</script>
+
+</body>
+</html>

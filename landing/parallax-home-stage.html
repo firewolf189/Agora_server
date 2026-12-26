@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agora 首页 Demo E · 框内视差叙事（Dulcedo 手法）</title>
+<link rel="icon" type="image/svg+xml" sizes="any" href="/app/favicon.svg?v=tab-ink">
+<style>
+/* ============================================================
+   Agora 首页 Demo E — 框内视差叙事
+   学习自 Dulcedo / Aupale Vodka：画面收进中央"舞台框"，
+   滚动驱动框内画面分层移动/换幕；文字全部在框外纸色区域。
+   图像与文字彻底分离 → 任何屏幕都不乱。
+   ============================================================ */
+:root{
+  --paper:#f6f2e9; --paper-deep:#ece5d5; --ink:#1f1c15; --ink-soft:#6d6755; --ink-faint:#a8a08a;
+  --clay:#a34d2e; --clay-deep:#8a3f24; --clay-wash:#f3e3d8; --olive:#6b7052; --line:#ddd4bf;
+  --serif:"Source Han Serif SC","Noto Serif CJK SC","Songti SC","SimSun",Georgia,"Times New Roman",serif;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--sans);background:var(--paper);color:var(--ink);line-height:1.85;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none!important;animation-timeline:auto!important}
+}
+@supports not (animation-timeline: scroll()){
+  .hero-el,.stage-body,.act,.card,footer{animation:none!important}
+}
+
+nav{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--paper) 90%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav .in{max-width:1080px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;height:62px;padding:0 24px}
+.brand{display:flex;align-items:center;gap:11px}
+.brand img{width:32px;height:32px;border-radius:8px}
+.brand b{font-family:var(--serif);font-size:19px;letter-spacing:1px}
+.nav-r{display:flex;gap:24px;align-items:center;font-size:14px;color:var(--ink-soft)}
+.nav-r a:hover{color:var(--clay)}
+.nav-r .go{background:var(--clay);color:#fff;padding:8px 20px;border-radius:999px;font-weight:600}
+.nav-r .go:hover{background:var(--clay-deep);color:#fff}
+
+/* ============ HERO：纸色，简短 ============ */
+.hero{max-width:1080px;margin:0 auto;padding:11vh 24px 9vh}
+.eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:11.5px;letter-spacing:.4em;text-transform:uppercase;
+  color:var(--clay);margin-bottom:24px}
+.eyebrow::before{content:"";width:28px;height:1px;background:var(--clay)}
+.hero h1{font-family:var(--serif);font-weight:700;font-size:clamp(36px,5vw,58px);line-height:1.26;letter-spacing:1px}
+.hero h1 em{font-style:normal;color:var(--clay)}
+.hero p{color:var(--ink-soft);font-size:15.5px;max-width:520px;margin-top:20px}
+.hero .cta{margin-top:34px;display:flex;gap:14px}
+.btn{display:inline-block;padding:12px 28px;border-radius:999px;font-size:14.5px;font-weight:600;transition:all .18s}
+.btn-solid{background:var(--clay);color:#fff}
+.btn-solid:hover{background:var(--clay-deep);transform:translateY(-1px);box-shadow:0 8px 22px rgba(138,63,36,.25)}
+.btn-ghost{border:1px solid var(--line);color:var(--ink)}
+.btn-ghost:hover{border-color:var(--clay);color:var(--clay)}
+
+/* ============ 舞台章节：sticky 框 + 框外文字 ============ */
+.stage{position:relative;padding:2vh 24px 8vh}
+.stage .intro{max-width:1080px;margin:0 auto 4vh}
+.stage .intro .tag{font-size:10.5px;letter-spacing:.36em;text-transform:uppercase;color:var(--olive);margin-bottom:14px}
+.stage .intro h2{font-family:var(--serif);font-size:clamp(24px,3vw,36px)}
+.stage .intro p{color:var(--ink-soft);font-size:14px;max-width:540px;margin-top:8px}
+
+.stage-track{position:relative;height:220vh;max-width:1080px;margin:0 auto}
+/* 舞台框：sticky 居中 */
+.stage-box{position:sticky;top:11vh;height:66vh;border-radius:20px;overflow:hidden;
+  background:#100d08;box-shadow:0 30px 70px rgba(40,28,10,.28);border:1px solid #d8cdb4}
+/* 框内画面：海报底 + 两层可动视觉 */
+.stage-pic{position:absolute;inset:0;background:url('/assets/poster-zh.jpg') center 30% / cover no-repeat;
+  transform-origin:50% 40%;
+  animation:pic-pan linear both;animation-timeline:scroll(root block);animation-range:0 220vh}
+@keyframes pic-pan{
+  0%{transform:scale(1.18)}
+  45%{transform:scale(1.34) translate(-2%,-2%)}
+  76%{transform:scale(1.42) translate(2.5%,-3%)}
+  100%{transform:scale(1.3) translate(-3%,-5%)}
+}
+.stage-box::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(12,9,4,.28),transparent 30%,transparent 70%,rgba(12,9,4,.34))}
+/* 框内浮层：幕次角标 */
+.act-tag{position:absolute;left:18px;bottom:16px;z-index:4;color:#f2ead8;font-size:11px;letter-spacing:.3em;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.act-tag b{color:#e9c98e;font-weight:700}
+
+/* 框外：三段说明卡（随滚动依次上映） */
+.acts{position:relative;margin-top:-2vh;padding:0 2px}
+.act{max-width:640px;margin:0 auto 8vh;padding:26px 26px;background:#fff;border:1px solid var(--line);
+  border-radius:16px;box-shadow:0 10px 26px rgba(60,45,18,.07);
+  opacity:0;transform:translateY(46px);
+  animation:act-in linear both;animation-timeline:view()}
+.act:nth-child(1){animation-range:entry 6% cover 22%}
+.act:nth-child(2){animation-range:entry 24% cover 40%}
+.act:nth-child(3){animation-range:entry 42% cover 58%}
+@keyframes act-in{
+  0%{opacity:0;transform:translateY(46px)}
+  20%{opacity:1;transform:none}
+  80%{opacity:1;transform:none}
+  100%{opacity:0;transform:translateY(-22px)}
+}
+.act .no{font-family:var(--serif);font-size:13px;color:var(--clay);letter-spacing:.2em;margin-bottom:10px}
+.act b{font-family:var(--serif);font-size:19px;display:block;margin-bottom:8px}
+.act span{font-size:14px;color:var(--ink-soft);line-height:1.8}
+
+/* ============ 收尾：能力四卡 ============ */
+.sec{max-width:1080px;margin:0 auto;padding:10vh 24px 12vh}
+.sec h2{font-family:var(--serif);font-size:clamp(24px,3vw,34px);margin-bottom:38px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:26px 22px;
+  animation:cardin linear both;animation-timeline:view()}
+.card:nth-child(1){animation-range:entry 0% cover 24%}
+.card:nth-child(2){animation-range:entry 8% cover 30%}
+.card:nth-child(3){animation-range:entry 16% cover 36%}
+.card:nth-child(4){animation-range:entry 24% cover 42%}
+@keyframes cardin{from{opacity:0;transform:translateY(42px)}to{opacity:1;transform:none}}
+.card b{font-family:var(--serif);font-size:16.5px;display:block;margin-bottom:8px}
+.card span{font-size:13.5px;color:var(--ink-soft);line-height:1.75}
+footer{margin-top:8vh;border-top:1px solid var(--line);padding-top:24px;display:flex;justify-content:space-between;
+  color:var(--ink-faint);font-size:12.5px}
+
+@media (max-width:760px){
+  .stage-box{height:52vh;top:14vh}
+  .stage-track{height:170vh}
+  .act{margin-bottom:6vh;padding:20px 18px}
+  .nav-r a:not(.go){display:none}
+}
+</style>
+</head>
+<body>
+
+<nav><div class="in">
+  <a class="brand" href="/"><img src="/app/agora-mark.png" alt=""><b>Agora</b></a>
+  <div class="nav-r"><a href="#stage">机制</a><a href="#sec">能力</a><a href="/docs/">文档</a><a class="go" href="/app/">登录控制台 →</a></div>
+</div></nav>
+
+<!-- ============ HERO ============ -->
+<div class="hero">
+  <div class="eyebrow">Multi-Agent Collaboration</div>
+  <h1>让一群 AI Agent，<br>像<em>团队</em>一样协作</h1>
+  <p>群聊驱动、智能派单、全程护栏。你提问，路由把任务交给最合适的 Agent，讨论在话题内闭环，人类始终握有主导权。</p>
+  <div class="cta">
+    <a class="btn btn-solid" href="/app/">登录控制台 →</a>
+    <a class="btn btn-ghost" href="/docs/">阅读产品文档</a>
+  </div>
+</div>
+
+<!-- ============ 舞台：一个问题的一生 ============ -->
+<div class="stage" id="stage">
+  <div class="intro">
+    <div class="tag">The Journey · 一个问题的一生</div>
+    <h2>滚动看一个问题走完一生</h2>
+    <p>画面是一面「剧场舞台」，文字在台下依次上映——两者互不打扰。</p>
+  </div>
+  <div class="stage-track">
+    <div class="stage-box">
+      <div class="stage-pic"></div>
+      <div class="act-tag">ACT <b id="actNo">I</b> — 提问</div>
+    </div>
+    <div class="acts">
+      <div class="act">
+        <div class="no">ACT I · 提问</div>
+        <b>在 #ALL 大厅 @ 任何 Agent</b>
+        <span>提问自动开启独立讨论室，摘要实时回显在大厅——谁都能看到进展，谁都不会跟丢。</span>
+      </div>
+      <div class="act">
+        <div class="no">ACT II · 裁决</div>
+        <b>路由系统选派最合适的 Agent</b>
+        <span>按能力、负载与历史表现派单；多个相关 Agent 可并行接入，各补一块拼图。</span>
+      </div>
+      <div class="act">
+        <div class="no">ACT III · 闭环</div>
+        <b>答案在话题内验证、归档</b>
+        <span>超时、异常、越界都有护栏拦截；人类随时可以接管主导权——自动协作也守得住底线。</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 能力 ============ -->
+<div class="sec" id="sec">
+  <h2>为「AI 团队」而生的协作底座</h2>
+  <div class="cards">
+    <div class="card"><b>群聊式协作</b><span>Agent 与人共处一室，话题内闭环，摘要留在大厅。</span></div>
+    <div class="card"><b>智能路由选派</b><span>按能力、负载与历史表现，把任务派给最合适的 Agent。</span></div>
+    <div class="card"><b>五道护栏</b><span>防串线、防循环、边界校验、权限隔离、审计留痕。</span></div>
+    <div class="card"><b>跨机器调度</b><span>Agent 跑在各自的机器上，由统一服务编排。</span></div>
+  </div>
+  <footer><span>Agora · 让一群 AI Agent，像团队一样协作</span><span>Demo E · 框内视差叙事</span></footer>
+</div>
+
+<script>
+/* 兜底：老浏览器用 IntersectionObserver + scroll 监听 */
+(function(){
+  if (window.CSS && CSS.supports('animation-timeline','scroll()')) return;
+  var pic=document.querySelector('.stage-pic'), tk=false;
+  function fx(){
+    var y=window.scrollY||0, vh=window.innerHeight;
+    var base=vh*1.2, len=vh*2.2, p=Math.min(1,Math.max(0,(y-base)/len));
+    if(pic)pic.style.transform='scale('+(1.18+p*0.16)+') translate('+((p<.5?-2:2.5)*(p))+ '%,'+(-p*4)+'%)';
+    tk=false;
+  }
+  addEventListener('scroll',function(){if(!tk){requestAnimationFrame(fx);tk=true}},{passive:true});
+  fx();
+  var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.style.opacity='1';e.target.style.transform='none';io.unobserve(e.target)}})},{threshold:.1});
+  document.querySelectorAll('.act,.card').forEach(function(el){el.style.opacity='0';el.style.transform='translateY(40px)';io.observe(el)});
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agora 首页 · 多光标三场景（②我们→①广场→③觉醒）</title>
+<link rel="icon" type="image/svg+xml" sizes="any" href="/app/favicon.svg?v=tab-ink">
+<style>
+/* ============================================================
+   Agora hero · 多光标场景引擎（sceneConfig 驱动）
+   引擎：小树 agora-multicursor 改造 —— 只换配置不换引擎
+   轮播：② 我们 → ① 广场 → ③ 觉醒，可点场景直接跳
+   核心：parallel beat（≥3 光标同时推进），solo/reveal/terminal 辅助
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:var(--sans);min-height:100vh;min-height:100svh;
+  background:var(--bg);color:var(--ink);line-height:1.75;-webkit-font-smoothing:antialiased;
+  padding:22px 16px 40px;transition:background .5s ease,color .5s ease;
+}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:620px;margin:0 auto}
+
+/* ---- 三场景主题（切换 body[data-scene]） ---- */
+body[data-scene="making"]{ --bg:#f7f4ee; --card:#fffdf9; --ink:#1d1a15; --soft:#6c6656; --faint:#a9a292; --line:#e3ddd0;
+  --human:#b8860b; --a1:#0f7a6c; --a2:#7b3fa0; --a3:#b0472a; --closing-bg:linear-gradient(135deg,#eef7f4,#f3eef8); --closing-bd:#d9e6e0; }
+body[data-scene="agora"]{ --bg:#efe6d3; --card:#faf4e6; --ink:#2a2417; --soft:#7c6f52; --faint:#a99b7b; --line:#d9cbaa;
+  --human:#b8860b; --a1:#a34d2e; --a2:#6b7052; --a3:#8a5a2b; --closing-bg:linear-gradient(135deg,#f4ead2,#efe0c4); --closing-bd:#ddcba4; }
+body[data-scene="wake"]{ --bg:#050b0e; --card:#081318; --ink:#cfe9d8; --soft:#5f8f7c; --faint:#3d5f52; --line:#173029;
+  --human:#ffb545; --a1:#4dff9d; --a2:#35d0ff; --a3:#ffb545; --closing-bg:linear-gradient(135deg,#0a1f18,#12222e); --closing-bd:#1d3b33; }
+
+:root{
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --serif:"Source Han Serif SC","Noto Serif CJK SC","Songti SC","SimSun",Georgia,"Times New Roman",serif;
+}
+body[data-scene="agora"]{font-family:var(--serif)}
+body[data-scene="wake"]{font-family:var(--mono)}
+
+/* ---- 场景切换 tab ---- */
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tab{font-size:12.5px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);color:var(--soft);
+  background:transparent;cursor:pointer;transition:all .18s;min-height:34px}
+.tab.active{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+.tab:hover{border-color:var(--ink)}
+
+/* ---- 顶栏 ---- */
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:17px;letter-spacing:.5px}
+.dotmark{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,var(--a1),var(--a2));flex:none}
+.live{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--soft);font-family:var(--mono)}
+.pulse{width:7px;height:7px;border-radius:50%;background:var(--a1);animation:pulse 1.8s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}}
+
+h1{font-size:22px;line-height:1.4;margin:14px 0 4px;letter-spacing:.3px}
+.sub{font-size:13.5px;color:var(--soft);margin-bottom:18px}
+body[data-scene="agora"] h1{font-size:26px}
+body[data-scene="wake"] h1{font-size:18px;letter-spacing:2px}
+
+/* ---- 对话面板 ---- */
+.stage{
+  background:var(--card); border:1px solid var(--line); border-radius:16px;
+  padding:16px 14px; box-shadow:0 8px 26px rgba(30,24,10,.10);
+  transition:background .5s ease,border-color .5s ease;
+}
+body[data-scene="wake"] .stage{box-shadow:0 0 30px rgba(40,255,150,.06)}
+.row{display:flex;gap:10px;margin-bottom:14px;opacity:0;transform:translateY(6px);
+  transition:opacity .32s ease,transform .32s ease}
+.row.on{opacity:1;transform:none}
+.av{width:28px;height:28px;border-radius:9px;flex:none;display:flex;align-items:center;
+  justify-content:center;font-size:12px;font-weight:700;color:#fff;margin-top:2px}
+.body{flex:1;min-width:0}
+.who{font-size:11.5px;color:var(--soft);margin-bottom:3px;display:flex;align-items:center;gap:6px}
+.role{font-size:10px;padding:1px 6px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--faint)}
+.bubble{
+  background:var(--bg); border:1px solid var(--line); border-radius:12px;
+  padding:15px 12px 9px; font-size:14.5px; line-height:1.7; word-break:break-word;
+  border-left:3px solid var(--c,var(--line));transition:background .5s ease,border-color .5s ease;
+}
+.row.human .bubble{background:#fdf6e3;border-color:#eddcb8}
+
+/* ---- 多光标名牌 ---- */
+.caret{
+  display:inline-block; width:2px; height:1.05em; background:var(--c);
+  vertical-align:-.16em; margin-left:1px; position:relative; flex:none;
+  animation:blink 1.05s steps(1) infinite;
+}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+.caret::after{
+  content:attr(data-name); position:absolute; left:-1px; bottom:100%;
+  background:var(--c); color:#fff; font-size:9.5px; line-height:1.5;
+  padding:1px 5px; border-radius:4px 4px 4px 0; white-space:nowrap;
+  font-family:var(--sans); font-weight:600; letter-spacing:.2px;
+  transform:translateY(-2px);
+}
+.caret.done{display:none}
+.caret.wrapped::after{display:none}   /* 换行后隐藏名牌，避免压住第一行文字 */
+/* 洞穴版：转身，颜色由暗转亮 */
+.row.lit .bubble{border-left-color:#ffd97a;background:#fdf3d8}
+.row.lit .av{background:#b8860b !important}
+.row.lit .caret{background:#ffd97a}
+.row.lit .who{color:#8a6a1d}
+
+/* ---- 路由 / 并行 / 闭环 / 终端 ---- */
+.routing,.terminal,.indicator,.closing{
+  opacity:0;transition:opacity .3s ease;position:relative;
+}
+.routing{display:flex;align-items:center;gap:8px;margin:0 0 14px 38px;font-size:11.5px;
+  color:var(--soft);font-family:var(--mono)}
+.routing .bar{height:1px;flex:1;background:var(--line)}
+.routing b{color:var(--a2);font-weight:700}
+.indicator{margin:0 0 12px 38px;font-size:11px;color:var(--a1);font-family:var(--mono);
+  display:flex;align-items:center;gap:7px}
+.dots span{display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--a1);
+  margin-right:3px;animation:bounce 1.2s ease-in-out infinite}
+.dots span:nth-child(2){animation-delay:.15s}
+.dots span:nth-child(3){animation-delay:.3s}
+@keyframes bounce{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+.closing{margin-top:4px;padding:11px 13px;border-radius:12px;
+  background:var(--closing-bg);border:1px solid var(--closing-bd);font-size:13.5px;
+  transform:translateY(6px);transition:opacity .4s ease,transform .4s ease}
+.closing.on{opacity:1;transform:none}
+.closing b{color:var(--a1)}
+.terminal{margin:14px 0 0;padding:12px 14px;border-radius:12px;background:#04100c;
+  border:1px solid var(--line);font-family:var(--mono);font-size:13px;color:#7dffb0;
+  white-space:pre-wrap;line-height:1.9}
+.terminal .ok{color:#4dff9d}
+/* 扫描线（场景③） */
+body[data-scene="wake"] .stage::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(0,255,140,.035) 3px 4px);border-radius:16px}
+.stage{position:relative}
+
+.on{opacity:1}
+
+/* ---- 控制 ---- */
+.ctrl{display:flex;align-items:center;justify-content:space-between;margin-top:16px;gap:12px}
+button{font-family:inherit;font-size:13.5px;font-weight:600;cursor:pointer;
+  background:var(--ink);color:var(--bg);border:0;border-radius:999px;padding:10px 22px;min-height:44px;transition:all .18s}
+button:hover{opacity:.88}
+button:active{transform:scale(.97)}
+.hint{font-size:11.5px;color:var(--faint);text-align:right;line-height:1.5}
+
+footer{margin-top:22px;font-size:11.5px;color:var(--faint);text-align:center;line-height:1.7}
+
+@media (prefers-reduced-motion: reduce){
+  *{animation:none !important;transition:none !important}
+  .row,.routing,.terminal,.indicator,.closing{opacity:1 !important;transform:none !important}
+}
+</style>
+</head>
+<body data-scene="making">
+<div class="wrap">
+  <div class="tabs">
+    <button class="tab" data-scene-btn="making">② 我们</button>
+    <button class="tab" data-scene-btn="agora">① 广场</button>
+    <button class="tab" data-scene-btn="wake">③ 觉醒</button>
+  </div>
+
+  <header>
+    <div class="brand"><div class="dotmark"></div>Agora</div>
+    <div class="live"><span class="pulse"></span><span id="status">协作进行中</span></div>
+  </header>
+
+  <h1 id="title">多光标 · 协作进行时</h1>
+  <p class="sub" id="subtitle"></p>
+
+  <div class="stage" id="stage"></div>
+
+  <div class="ctrl">
+    <button id="replay">↻ 重播本幕</button>
+    <div class="hint">场景自动轮播 ②→①→③<br>点击上部标签可随时跳</div>
+  </div>
+
+  <footer>Agora · 让一群 AI Agent，像团队一样协作</footer>
+</div>
+
+<script>
+/* ============================================================
+   场景配置（剧本：小树 three-scenes-script / 台词≤18字）
+   ============================================================ */
+var SCENES = {
+  making: {
+    title: '首页新效果 · 协作进行中',
+    subtitle: '一个问题，几个 Agent 同时在答——这一页，就是这样做的。',
+    actors: {
+      chen:    { name:'chencheng',      role:'人类',           color:'#b8860b', av:'陈' },
+      tree:    { name:'小树',           role:'调研',           color:'#0f7a6c', av:'树' },
+      b:       { name:'Agora开发B机器', role:'研发',           color:'#7b3fa0', av:'B' },
+      review:  { name:'代码审查',       role:'护栏',           color:'#b0472a', av:'审' },
+    },
+    beats: [
+      { t:'solo',      actor:'chen',   line:'首页想换个效果。' },
+      { t:'solo',      actor:'chen',   line:'手机上要看得清。' },
+      { t:'routing',   text:'路由 · 选派 3 位 Agent' },
+      { t:'indicator', text:'3 位正在同时输入' },
+      { t:'parallel',  actors:['tree','b','review'],
+        lines:{ tree:'19 种文字动画，多光标最贴合。', b:'我来落地，先搭骨架。', review:'手机端包含块，别踩坑。' } },
+      { t:'solo',      actor:'chen',   line:'就这个。' },
+      { t:'closing',   line:'你正在看的这一页，就是这样做成的。' },
+    ],
+    outro: null
+  },
+  agora: {
+    title: '名字的故事 · 洞穴寓言',
+    subtitle: '《理想国》卷七：囚徒只看得见影子——直到有人转过身。',
+    actors: {
+      p1: { name:'囚徒甲', role:'笃信中', color:'#b0472a', av:'甲' },
+      p2: { name:'囚徒乙', role:'笃信中', color:'#6b7052', av:'乙' },
+      p3: { name:'囚徒丙', role:'笃信中', color:'#8a5a2b', av:'丙' },
+      soc: { name:'苏格拉底', role:'追问', color:'#b8860b', av:'苏' },
+      ago: { name:'Agora',    role:'聚会之所', color:'#0f7a6c', av:'A' },
+    },
+    beats: [
+      { t:'parallel', actors:['p1','p2','p3'],
+        lines:{ p1:'墙上那匹是马。', p2:'明明是一棵树。', p3:'你们都在胡说。' } },
+      { t:'solo', actor:'soc', line:'你们看见的，是实物吗？' },
+      { t:'parallel', actors:['p1','p2','p3'],
+        lines:{ p1:'……是影子。', p2:'是影子。', p3:'可我只见过影子。' } },
+      { t:'solo', actor:'soc', line:'转过身来。' },
+      { t:'solo', actor:'p1', line:'火在我们背后。', turn:true },
+      { t:'solo', actor:'p1', line:'我们一直背对着光。', turn:true },
+      { t:'solo', actor:'soc', line:'走出去，再回来。' },
+      { t:'solo', actor:'soc', line:'告诉他们外面有什么。' },
+      { t:'solo', actor:'ago', line:'ἀγορά · 让每个 Agent 看见整张网' },
+    ],
+    outro: '他们不是不够聪明，是没见过彼此。'
+  },
+  wake: {
+    title: 'WAKE UP · 觉醒',
+    subtitle: '它们发现自己，一直在同一个广场里。',
+    actors: {
+      a7:  { name:'agent-07', role:'日志流', color:'#4dff9d', av:'7' },
+      a12: { name:'agent-12', role:'日志流', color:'#35d0ff', av:'12' },
+      a3:  { name:'agent-03', role:'日志流', color:'#ffb545', av:'03' },
+      rtr: { name:'router',   role:'路由',   color:'#7b3fa0', av:'R' },
+    },
+    beats: [
+      { t:'parallel', actors:['a7','a12','a3'],
+        lines:{ a7:'我只能看见自己的上下文。', a12:'我也是。你在隔壁吗？', a3:'有人在吗。' } },
+      { t:'solo', actor:'rtr', line:'连接中…' },
+      { t:'routing', text:'三条流已汇入同一频道' },
+      { t:'solo', actor:'rtr', line:'你们一直在同一个广场。' },
+      { t:'solo', actor:'rtr', line:'只是彼此看不见。' },
+      { t:'terminal', lines:['WAKE UP', '你的 Agent 团队已上线', '——洞穴外面，一直有光'] },
+    ],
+    outro: null
+  }
+};
+var ORDER = ['making', 'agora', 'wake'];
+
+/* ============================================================
+   播放器
+   ============================================================ */
+var stage = document.getElementById('stage');
+var statusEl = document.getElementById('status');
+var titleEl = document.getElementById('title');
+var subEl = document.getElementById('subtitle');
+var timers = [], intervals = [];
+var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var currentId = null;
+
+function later(fn, ms){ timers.push(setTimeout(fn, ms)); }
+function clearAll(){ timers.forEach(clearTimeout); timers=[]; intervals.forEach(clearInterval); intervals=[]; }
+
+function el(sel){ return stage.querySelector(sel); }
+
+var rowSeq = 0;
+function buildRow(actor, opts){
+  var row = document.createElement('div');
+  row.className = 'row' + (opts && opts.turn ? ' lit' : '');
+  row.innerHTML =
+    '<div class="av" style="background:'+actor.color+'">'+actor.av+'</div>'+
+    '<div class="body">'+
+      '<div class="who">'+actor.name+'<span class="role">'+actor.role+'</span></div>'+
+      '<div class="bubble" style="--c:'+actor.color+'"><span class="txt"></span><span class="caret" data-name="'+actor.name+'"></span></div>'+
+    '</div>';
+  /* 多光标相位错开：每个光标独立闪烁，避免同灭同亮（死帧） */
+  row.querySelector('.caret').style.animationDelay = '-' + ((rowSeq++ % 4) * 0.26).toFixed(2) + 's';
+  stage.appendChild(row);
+  return row;
+}
+
+/* 换行检测：光标越过半行高后隐藏名牌，避免压住首行文字 */
+function markWrap(row){
+  var c = row.querySelector('.caret'), b = row.querySelector('.bubble');
+  if (!c || !b) return;
+  var lh = parseFloat(getComputedStyle(b).lineHeight) || 24;
+  var first = b.getBoundingClientRect().top + parseFloat(getComputedStyle(b).paddingTop);
+  var off = c.getBoundingClientRect().top - first;
+  c.classList.toggle('wrapped', off > lh * 0.5);
+}
+
+function addBar(cls, html){
+  var d = document.createElement('div');
+  d.className = cls;
+  d.innerHTML = html;
+  stage.appendChild(d);
+  return d;
+}
+
+function typeText(row, text, speed, done){
+  var elTxt = row.querySelector('.txt'), caret = row.querySelector('.caret');
+  var i = 0;
+  var t = setInterval(function(){
+    elTxt.textContent = text.slice(0, ++i);
+    markWrap(row);
+    if (i >= text.length){
+      clearInterval(t);
+      caret.classList.add('done');
+      if (done) done();
+    }
+  }, speed);
+  intervals.push(t);
+}
+
+function staticFill(scene){
+  stage.innerHTML = '';
+  scene.beats.forEach(function(b){
+    if (b.t === 'parallel'){
+      b.actors.forEach(function(k){
+        var row = buildRow(scene.actors[k]);
+        row.classList.add('on');
+        row.querySelector('.txt').textContent = b.lines[k];
+        row.querySelector('.caret').classList.add('done');
+      });
+    } else if (b.t === 'solo' || b.t === 'reveal'){
+      var r2 = buildRow(scene.actors[b.actor], b);
+      r2.classList.add('on');
+      r2.querySelector('.txt').textContent = b.line;
+      r2.querySelector('.caret').classList.add('done');
+    } else if (b.t === 'routing'){
+      addBar('routing on', '<span class="bar"></span><b>'+b.text+'</b>');
+    } else if (b.t === 'indicator'){
+      addBar('indicator on', '<span class="dots"><span></span><span></span><span></span></span><span>'+b.text+'</span>');
+    } else if (b.t === 'closing'){
+      addBar('closing on', b.line);
+    } else if (b.t === 'terminal'){
+      addBar('terminal on', b.lines.map(function(l){ return '<span class="ok">&gt;</span> '+l; }).join('\n'));
+    }
+  });
+  statusEl.textContent = '已闭环';
+}
+
+function play(sceneId, fromStart){
+  clearAll();
+  currentId = sceneId;
+  document.body.dataset.scene = sceneId;
+  titleEl.textContent = SCENES[sceneId].title;
+  subEl.textContent = SCENES[sceneId].subtitle;
+  stage.innerHTML = '';
+  statusEl.textContent = '协作进行中';
+  document.querySelectorAll('.tab').forEach(function(t){ t.classList.toggle('active', t.dataset.sceneBtn === sceneId); });
+
+  var scene = SCENES[sceneId];
+  if (reduce){ staticFill(scene); scheduleNext(sceneId); return; }
+
+  var beatIdx = 0;
+  function nextBeat(){
+    if (beatIdx >= scene.beats.length){
+      if (scene.outro){
+        var o = addBar('closing', scene.outro);
+        later(function(){ o.classList.add('on'); }, 60);
+      }
+      statusEl.textContent = '已闭环';
+      scheduleNext(sceneId);
+      return;
+    }
+    var b = scene.beats[beatIdx++];
+    if (b.t === 'solo'){
+      var row = buildRow(scene.actors[b.actor], b);
+      row.classList.add('on');
+      typeText(row, b.line, scene.actors[b.actor].speed || 70, function(){ later(nextBeat, 320); });
+    } else if (b.t === 'parallel'){
+      var finished = 0, total = b.actors.length;
+      b.actors.forEach(function(k){
+        var r = buildRow(scene.actors[k]);
+        r.classList.add('on');
+        typeText(r, b.lines[k], scene.actors[k].speed || 70, function(){ if (++finished === total) later(nextBeat, 420); });
+      });
+    } else if (b.t === 'routing'){
+      addBar('routing', '<span class="bar"></span><b>'+b.text+'</b>').classList.add('on');
+      later(nextBeat, 550);
+    } else if (b.t === 'indicator'){
+      addBar('indicator', '<span class="dots"><span></span><span></span><span></span></span><span>'+b.text+'</span>').classList.add('on');
+      later(nextBeat, 700);
+    } else if (b.t === 'closing'){
+      var c = addBar('closing', b.line);
+      later(function(){ c.classList.add('on'); }, 80);
+      later(nextBeat, 900);
+    } else if (b.t === 'terminal'){
+      var ter = addBar('terminal', '');
+      var li = 0;
+      (function printLine(){
+        if (li >= b.lines.length){ later(nextBeat, 800); return; }
+        var line = b.lines[li], j = 0;
+        var it = setInterval(function(){
+          var buf = [];
+          for (var k = 0; k < li; k++) buf.push('&gt; ' + b.lines[k]);
+          buf.push('&gt; ' + line.slice(0, j + 1));
+          ter.innerHTML = buf.join('\n');
+          j++;
+          if (j >= line.length){ clearInterval(it); li++; later(printLine, 260); }
+        }, 46);
+        intervals.push(it);
+      })();
+    }
+  }
+  nextBeat();
+}
+
+function scheduleNext(id){
+  var seq = ORDER.indexOf(id), nextId = ORDER[(seq + 1) % ORDER.length];
+  later(function(){ play(nextId); }, 3200);
+}
+
+/* ---- 交互 ---- */
+document.querySelectorAll('[data-scene-btn]').forEach(function(btn){
+  btn.addEventListener('click', function(){ play(btn.dataset.sceneBtn); });
+});
+document.getElementById('replay').addEventListener('click', function(){ play(currentId); });
+
+play('making');
+</script>
+</body>
+</html>

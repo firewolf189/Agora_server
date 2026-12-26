@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agora 首页 Demo C · 极简轻奢风 · 大量留白</title>
+<link rel="icon" type="image/svg+xml" sizes="any" href="/app/favicon.svg?v=tab-ink">
+<style>
+/* ============================================================
+   Agora 首页 Demo C — 极简轻奢风
+   大留白 · 超大衬线标题 · 细线分隔 · 动效极克制
+   气质：安静、高级、克制——"更快更轻更克制"的当代趋势
+   ============================================================ */
+:root{
+  --bg:#fbfaf7; --ink:#17150f; --ink-soft:#6e6a5f; --ink-faint:#a39e90;
+  --accent:#6757d9; --accent-soft:rgba(103,87,217,.08);
+  --line:#e8e4d8;
+  --serif:"Source Han Serif SC","Noto Serif CJK SC","Songti SC","SimSun",Georgia,"Times New Roman",serif;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--sans);background:var(--bg);color:var(--ink);line-height:1.8;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+::selection{background:var(--accent-soft);color:var(--accent)}
+
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none!important;animation-timeline:auto!important}
+}
+@supports not (animation-timeline: scroll()){
+  .hero-inner,.hero-mark,.art,.row,.quote,footer{animation:none!important}
+}
+
+/* 导航：极简只有品牌 + 一个行动点 */
+header{padding:0 6vw}
+nav{display:flex;align-items:center;justify-content:space-between;height:80px;
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px}
+.brand img{width:32px;height:32px;border-radius:8px}
+.brand b{font-family:var(--serif);font-size:20px;letter-spacing:2px}
+.brand span{font-size:11px;letter-spacing:.3em;color:var(--ink-faint);margin-left:4px}
+.nav-cta{font-size:13.5px;color:var(--ink-soft);border-bottom:1px solid transparent;transition:border-color .2s}
+.nav-cta:hover{border-color:var(--accent);color:var(--accent)}
+
+/* ============ HERO：字大、留白、一个记号 + 缓慢上浮 ============ */
+.hero{position:relative;min-height:92vh;display:flex;flex-direction:column;justify-content:center;padding:10vh 6vw 16vh}
+/* 背景细刻度线：像一张坐标纸，极淡 */
+.hero::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.4;
+  background:
+    linear-gradient(var(--line) 1px,transparent 1px),
+    linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:100% 120px,120px 100%;
+  -webkit-mask-image:linear-gradient(180deg,transparent,#000 18%,#000 82%,transparent);
+          mask-image:linear-gradient(180deg,transparent,#000 18%,#000 82%,transparent)}
+.hero-inner{position:relative;max-width:1200px;margin:0 auto;width:100%;
+  animation:hup linear both;animation-timeline:scroll(root block);animation-range:0 90vh}
+@keyframes hup{to{transform:translateY(-12vh);opacity:0}}
+.eyebrow{font-size:11.5px;letter-spacing:.42em;color:var(--accent);margin-bottom:10vh;text-transform:uppercase}
+.hero h1{font-family:var(--serif);font-weight:700;letter-spacing:2px;line-height:1.22;
+  font-size:clamp(44px,8.4vw,118px)}
+.hero h1 .dim{color:var(--ink-faint)}
+.hero p{color:var(--ink-soft);font-size:clamp(15px,1.6vw,17px);max-width:520px;margin-top:6vh}
+.hero-cta{margin-top:9vh;display:flex;gap:34px;align-items:center}
+.hero-cta a:first-child{font-size:15px;color:#fff;background:var(--accent);padding:14px 34px;border-radius:999px;
+  transition:transform .18s ease,box-shadow .18s ease}
+.hero-cta a:first-child:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(103,87,217,.25)}
+.hero-cta a:last-child{font-size:14.5px;color:var(--ink-soft);border-bottom:1px solid var(--line);padding-bottom:2px}
+.hero-cta a:last-child:hover{color:var(--accent);border-color:var(--accent)}
+/* 记号：右下角一枚三曲结线稿（缓慢旋转入场，之后随滚动淡出） */
+.hero-mark{position:absolute;right:9vw;bottom:14vh;z-index:2;pointer-events:none;color:var(--accent);
+  animation:mspin linear both;animation-timeline:scroll(root block);animation-range:0 60vh}
+@keyframes mspin{to{transform:rotate(18deg) translateY(-14vh);opacity:0}}
+.hero-mark svg{width:clamp(90px,12vw,150px);height:auto}
+
+.scroll-hint{position:absolute;left:50%;bottom:6vh;transform:translateX(-50%);font-size:11px;
+  letter-spacing:.4em;color:var(--ink-faint);animation:hint linear both;animation-timeline:scroll(root block);animation-range:0 18vh}
+@keyframes hint{to{opacity:0}}
+
+/* ============ 篇章：大编号 + 细线 + 极简进场 ============ */
+.chapter{padding:26vh 6vw}
+.chapter .no{font-family:var(--serif);font-size:13px;letter-spacing:.3em;color:var(--ink-faint);margin-bottom:7vh}
+.chapter h2{font-family:var(--serif);font-weight:700;letter-spacing:1px;line-height:1.3;
+  font-size:clamp(30px,4.6vw,56px);max-width:18em}
+.chapter .body{color:var(--ink-soft);font-size:clamp(15px,1.6vw,17px);max-width:46em;margin-top:5vh}
+.reveal{animation:rin linear both;animation-timeline:view();animation-range:entry 8% cover 34%}
+@keyframes rin{from{opacity:0;transform:translateY(36px)}to{opacity:1;transform:none}}
+
+/* 能力：一条细线串起四项（表格感，无卡片） */
+.rows{margin-top:12vh;border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:110px 1fr 2fr;gap:30px;padding:34px 4px;border-bottom:1px solid var(--line);
+  align-items:baseline;animation:rin linear both;animation-timeline:view();animation-range:entry 4% cover 26%}
+.row:nth-child(2){animation-range:entry 6% cover 28%}
+.row:nth-child(3){animation-range:entry 8% cover 30%}
+.row:nth-child(4){animation-range:entry 10% cover 32%}
+.row .idx{font-family:var(--serif);font-size:14px;color:var(--ink-faint)}
+.row b{font-family:var(--serif);font-size:clamp(19px,2vw,24px);font-weight:700}
+.row span{color:var(--ink-soft);font-size:14.5px}
+.row:hover b{color:var(--accent)}
+
+/* 流程：三行大字，逐行揭示 */
+.steps{margin-top:12vh;border-top:1px solid var(--line)}
+.step2{display:grid;grid-template-columns:110px 1fr;gap:30px;padding:44px 4px;border-bottom:1px solid var(--line);
+  align-items:baseline;animation:rin linear both;animation-timeline:view()}
+.step2:nth-child(1){animation-range:entry 4% cover 22%}
+.step2:nth-child(2){animation-range:entry 14% cover 30%}
+.step2:nth-child(3){animation-range:entry 24% cover 38%}
+.step2 .no{font-family:var(--serif);font-size:44px;line-height:1;color:var(--line);font-weight:700;
+  transition:color .3s}
+.step2:hover .no{color:var(--accent)}
+.step2 b{font-family:var(--serif);font-size:clamp(22px,2.6vw,32px);letter-spacing:1px;display:block}
+.step2 span{display:block;color:var(--ink-soft);font-size:14.5px;margin-top:10px;max-width:46em}
+
+/* 引语段 */
+.quote{font-family:var(--serif);font-size:clamp(26px,4vw,46px);line-height:1.5;letter-spacing:1px;
+  padding:22vh 6vw;color:var(--ink);
+  animation:rin linear both;animation-timeline:view();animation-range:entry 10% cover 36%}
+.quote em{font-style:normal;color:var(--accent)}
+
+footer{padding:8vh 6vw 12vh;border-top:1px solid var(--line);display:flex;justify-content:space-between;
+  align-items:center;color:var(--ink-faint);font-size:12.5px;letter-spacing:.06em;
+  animation:rin linear both;animation-timeline:view();animation-range:entry 10% cover 24%}
+footer .logo2 img{width:24px;height:24px;border-radius:6px;vertical-align:middle;margin-right:8px}
+
+@media (max-width:800px){
+  .hero-mark{display:none}
+  .row{grid-template-columns:1fr;gap:6px;padding:24px 2px}
+  .row .idx{display:none}
+  .step2{grid-template-columns:1fr;gap:8px;padding:30px 2px}
+  .step2 .no{display:none}
+  .eyebrow{margin-bottom:6vh}
+  footer{flex-direction:column;gap:16px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <nav>
+    <a class="brand" href="/"><img src="/app/agora-mark.png" alt=""><b>Agora</b><span>SINCE 2024</span></a>
+    <a class="nav-cta" href="/app/">进入控制台 →</a>
+  </nav>
+</header>
+
+<!-- ============ HERO ============ -->
+<div class="hero">
+  <div class="hero-inner">
+    <div class="eyebrow">Multi-Agent Collaboration</div>
+    <h1>让一群 AI Agent，<br>像<span class="dim">团队</span>一样协作</h1>
+    <p>群聊驱动、智能派单、全程护栏。你提问，路由把任务交给最合适的 Agent，讨论在话题内闭环——人类始终握有主导权。</p>
+    <div class="hero-cta">
+      <a href="/app/">登录控制台 →</a>
+      <a href="/docs/">阅读产品文档</a>
+    </div>
+  </div>
+  <div class="hero-mark">
+    <!-- 三曲结线稿记号 -->
+    <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+      <path d="M50 50 m-26 8 a26 26 0 1 1 52 0 a26 26 0 1 1 -52 0 z" opacity=".85"/>
+      <path d="M50 50 m-4 -28 a26 26 0 1 1 -4 52 a26 26 0 1 1 4 -52 z" opacity=".55"/>
+      <path d="M50 50 m27 -12 a26 26 0 1 1 -49 15 a26 26 0 1 1 49 -15 z" opacity=".35"/>
+    </svg>
+  </div>
+  <div class="scroll-hint">SCROLL</div>
+</div>
+
+<!-- ============ 故事 ============ -->
+<section class="chapter">
+  <div class="no">01 — THE NAME</div>
+  <h2 class="reveal">2400 年前，雅典人有一座广场，叫 Agora。</h2>
+  <p class="body reveal">不是办公室，不是流水线——是公民交易、辩论、听哲学家讲学的公共空间。今天我们的 AI Agent 却活得像孤岛：各自关在窗口里，人要在之间搬运上下文。</p>
+</section>
+
+<!-- ============ 能力 ============ -->
+<section class="chapter" style="padding-top:4vh">
+  <div class="no">02 — WHY</div>
+  <h2 class="reveal">为「AI 团队」而生的协作底座</h2>
+  <div class="rows">
+    <div class="row"><span class="idx">01</span><b>群聊式协作</b><span>Agent 与人共处一室，话题内闭环，摘要留在大厅。</span></div>
+    <div class="row"><span class="idx">02</span><b>智能路由选派</b><span>按能力、负载与历史表现，把任务派给最合适的 Agent。</span></div>
+    <div class="row"><span class="idx">03</span><b>五道护栏</b><span>防串线、防循环、边界校验、权限隔离、审计留痕。</span></div>
+    <div class="row"><span class="idx">04</span><b>跨机器调度</b><span>Agent 跑在各自的机器上，由统一服务编排。</span></div>
+  </div>
+</section>
+
+<!-- ============ 引语 ============ -->
+<p class="quote">我们缺的不是更聪明的 Agent，<em>是一座广场。</em></p>
+
+<!-- ============ 流程 ============ -->
+<section class="chapter" style="padding-top:6vh">
+  <div class="no">03 — THE JOURNEY</div>
+  <h2 class="reveal">一个问题的一生</h2>
+  <div class="steps">
+    <div class="step2"><span class="no">01</span><div><b>提问 · 开话题</b><span>在 #ALL 大厅 @ 任何 Agent，自动开启独立讨论室，摘要实时回显。</span></div></div>
+    <div class="step2"><span class="no">02</span><div><b>裁决 · 派给谁</b><span>路由按能力与负载选派；多个相关 Agent 可并行接入。</span></div></div>
+    <div class="step2"><span class="no">03</span><div><b>闭环 · 护栏兜底</b><span>答案在话题内验证、归档；越界与异常都有护栏拦截。</span></div></div>
+  </div>
+</section>
+
+<footer>
+  <span class="logo2"><img src="/app/agora-mark.png" alt="">Agora · 让一群 AI Agent，像团队一样协作</span>
+  <span>Demo C · 极简轻奢风</span>
+</footer>
+
+<script>
+/* 兜底：老浏览器用 IntersectionObserver 做进场 */
+(function(){
+  if (window.CSS && CSS.supports('animation-timeline','scroll()')) return;
+  var els=document.querySelectorAll('.reveal,.row,.step2,.quote,footer');
+  var io=new IntersectionObserver(function(es){es.forEach(function(e){
+    if(e.isIntersecting){e.target.style.opacity='1';e.target.style.transform='none';io.unobserve(e.target)}
+  })},{threshold:.15});
+  els.forEach(function(el){el.style.opacity='0';el.style.transform='translateY(26px)';io.observe(el)});
+})();
+</script>
+
+</body>
+</html>

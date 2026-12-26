@@ -519,7 +519,7 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
     <div ref={shellRef} className={chatOpen ? 'app-shell mobile-chat-open' : 'app-shell'}>
       {vpDebug && <ViewportDebug shellRef={shellRef} />}
       <header className="app-topbar">
-        <div className="brand"><img className="brand-mark" src={`${import.meta.env.BASE_URL}agora-mark.png`} alt="" /><div><strong>Agora</strong><span>{t('Manage your agents')}</span></div></div>
+        <a className="brand brand-home" href="/" title={t('Back to homepage')}><img className="brand-mark" src={`${import.meta.env.BASE_URL}agora-mark.png`} alt="" /><div><strong>Agora</strong><span>{t('Manage your agents')}</span></div></a>
         <nav className="view-nav" aria-label={t('Workspace views')}>
           <button type="button" className={activeView === 'chat' ? 'selected' : ''} onClick={() => { setActiveView('chat'); setMobileChatOpen(false) }}>{t('Chat')}</button>
           <button type="button" className={activeView === 'tasks' ? 'selected' : ''} onClick={() => setActiveView('tasks')}>{t('Tasks')}</button>
