@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="148 148 704 704" color="#17191e">
+  <!-- 使用网页可见的主题偏好；浏览器标签栏的实际底色不可读。 -->
+  <style>
+    @media (prefers-color-scheme: dark) { svg { color: #fff; } }
+  </style>
+  <g fill="none" stroke="currentColor" stroke-width="138">
+    <path d="M344.585 347.083A165 165 0 1 1 385.692 521.491"/>
+    <path d="M738.284 490.615A165 165 0 1 1 566.688 439.011"/>
+    <path d="M417.132 759.802A165 165 0 1 1 547.619 636.998"/>
+  </g>
+</svg>

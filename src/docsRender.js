@@ -134,12 +134,12 @@ function pageShell({ title, body, docs, current = null, crumb = "" }) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${esc(title)} · Agora 文档</title>
-<link rel="icon" type="image/png" href="assets/logo.png">
+<link rel="icon" type="image/svg+xml" sizes="any" href="/app/favicon.svg?v=tab-ink">
 <style>${CSS}</style>
 </head>
 <body>
 <header><div class="nav">
-  <a class="brand" href="/"><img src="assets/logo.png" alt="Agora"><b>Agora</b><span>文档</span></a>
+  <a class="brand" href="/"><img src="assets/logo.png?v=triquetra-ink" alt=""><b>Agora</b><span>文档</span></a>
   <div class="nav-links"><a href="/">首页</a><a href="./">文档目录</a><a href="/app/">控制台</a></div>
 </div></header>
 <div class="layout">

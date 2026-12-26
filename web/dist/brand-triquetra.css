@@ -1,0 +1,13 @@
+/* 品牌标记与默认头像；过滤只作用于 Agora 自带图标。 */
+:root[data-theme='dark'] .brand-mark {
+  filter: invert(1);
+}
+
+:root[data-theme='dark'] img[src='/app/avatars/agora_logo2.png'] {
+  filter: invert(.84);
+}
+
+.has-image:has(> img[src='/app/avatars/agora_logo2.png']) {
+  background: transparent;
+  border-color: transparent;
+}
