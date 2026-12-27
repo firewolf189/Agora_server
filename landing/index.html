@@ -162,6 +162,15 @@ body[data-act="cave"] .brand-logo,body[data-act="matrix"] .brand-logo{filter:bri
 .row .av{width:22px;height:22px;border-radius:6px;flex:none;margin-top:1px;background:var(--card)}
 .row .av-contain{object-fit:contain;background:transparent}
 .tag:empty{display:none}
+/* 音效图标按钮（头部，EN 左侧，仅图标） */
+.sfx-icon{background:transparent;border:1px solid var(--line);color:var(--soft);border-radius:999px;
+  padding:6px 10px;min-height:32px;cursor:pointer;font-size:14px;line-height:1;transition:all .18s}
+.sfx-icon.live{background:var(--accent);color:#fff;border-color:var(--accent)}
+/* 下一幕按钮靠右（箭头方向） */
+.ctrl{justify-content:flex-end}
+/* 序幕：进入使用 + 下一幕 白字（暖橙底） */
+body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
+
 
 #sfx.live{background:var(--accent);color:#0a140a;border-color:var(--accent)}   /* 无文字行：tag 不占位，头像紧贴正文 */
 /* ========== 觉醒幕大按钮 ========== */
@@ -191,7 +200,7 @@ body[data-act="cave"] .brand-logo,body[data-act="matrix"] .brand-logo{filter:bri
 /* ========== PC 适配（≥900px）：字号/布局放大 ========== */
 @media (min-width:900px){
   .wrap{max-width:920px}
-  .ctrl{justify-content:flex-start;gap:14px}   /* PC：按钮左对齐紧挨 */
+  .ctrl{justify-content:flex-end;gap:14px}   /* PC：下一幕靠右（箭头方向） */
   .stage{padding:36px 34px 30px;margin-top:30px}
   .title{font-size:26px;margin-bottom:34px}
   .txtbox{font-size:20px;padding-left:16px;line-height:1.65}
@@ -232,6 +241,7 @@ body[data-act="cave"] .brand-logo,body[data-act="matrix"] .brand-logo{filter:bri
     <div class="nav-top">
       <a class="brand" href="/"><img class="brand-logo" src="/app/agora-mark.png" alt="Agora"><span class="brand-name" data-i18n="brand">Agora</span></a>
       <nav class="nav-right">
+        <button class="sfx-icon" id="sfx" aria-pressed="false" title="音效 / Sound">🔇</button>
         <button class="lang" id="lang" title="Language / 语言">EN</button>
         <a class="ghost" href="/docs/" data-i18n="navDocs">文档</a>
         <a class="solid" href="/app/" data-i18n="navUse">进入使用 →</a>
@@ -360,9 +370,7 @@ body[data-act="cave"] .brand-logo,body[data-act="matrix"] .brand-logo{filter:bri
   </div>
 
   <div class="ctrl">
-    <button class="re" id="nextBtn">进入下一幕 →</button>
-    <button class="re" id="sfx" aria-pressed="false">🔇 音效</button>
-    <div class="hint" data-i18n="hint">自动连播 · 幕间稍停<br>药丸可点，不点也会继续</div>
+    <button class="re" id="nextBtn">下一幕 →</button>
   </div>
 </div>
 
@@ -419,8 +427,8 @@ body[data-act="cave"] .brand-logo,body[data-act="matrix"] .brand-logo{filter:bri
       mFinalRed:'WAKE UP<small>你的 Agent 团队已上线</small>',
       mMergeBlue:'故事结束。你在床上醒来，继续相信你想相信的一切。',
       mFinalBlue:'SLEEP<small>你的 Agent 还在各自的格子里</small>',
-      mCta:'欢迎进入 Agora →',nextBtnNext:'进入下一幕 →',nextBtnEnter:'进入使用 →',
-      sfxOff:'🔇 音效',sfxOn:'🔊 音效',routeLabel:'路由',routePick:'选派 <b>3</b> 位 Agent',cP1:'甲',cP2:'乙',cP3:'丙',cSoc:'苏格拉底',pRed:'红药丸',pBlue:'蓝药丸',tagP1:'囚徒甲',tagP2:'囚徒乙',tagP3:'囚徒丙',tagSoc:'苏格拉底',pillBlue:'蓝药丸',pillRed:'红药丸',docTitle:'Agora — 让一群 AI Agent，像团队一样协作',
+      mCta:'欢迎进入 Agora →',nextBtnNext:'下一幕 →',nextBtnEnter:'进入使用 →',
+      sfxOff:'🔇',sfxOn:'🔊',routeLabel:'路由',routePick:'选派 <b>3</b> 位 Agent',cP1:'甲',cP2:'乙',cP3:'丙',cSoc:'苏格拉底',pRed:'红药丸',pBlue:'蓝药丸',tagP1:'囚徒甲',tagP2:'囚徒乙',tagP3:'囚徒丙',tagSoc:'苏格拉底',pillBlue:'蓝药丸',pillRed:'红药丸',docTitle:'Agora — 让一群 AI Agent，像团队一样协作',
       brand:'Agora',navDocs:'文档',navUse:'进入使用 →',chBrief:'序幕',chCave:'洞穴',chMatrix:'觉醒',
       legal:'以上为可接入 Agora 的 Agent 工具 · 商标归各自所有',
       hint:'自动连播 · 幕间稍停<br>药丸可点，不点也会继续'},
@@ -431,8 +439,8 @@ body[data-act="cave"] .brand-logo,body[data-act="matrix"] .brand-logo{filter:bri
       mFinalRed:'WAKE UP<small>Your agent team is online</small>',
       mMergeBlue:'The story ends. You wake in your bed and believe whatever you want.',
       mFinalBlue:'SLEEP<small>Your agents are still in their own cells</small>',
-      mCta:'Welcome to Agora →',nextBtnNext:'Next act →',nextBtnEnter:'Enter →',
-      sfxOff:'🔇 Sound',sfxOn:'🔊 Sound',routeLabel:'Routing',routePick:'Dispatching <b>3</b> agents',cP1:'A',cP2:'B',cP3:'C',cSoc:'Socrates',pRed:'RED',pBlue:'BLUE',tagP1:'Prisoner A',tagP2:'Prisoner B',tagP3:'Prisoner C',tagSoc:'Socrates',pillBlue:'Blue pill',pillRed:'Red pill',docTitle:'Agora — Let AI agents collaborate like a team',
+      mCta:'Welcome to Agora →',nextBtnNext:'Next →',nextBtnEnter:'Enter →',
+      sfxOff:'🔇',sfxOn:'🔊',routeLabel:'Routing',routePick:'Dispatching <b>3</b> agents',cP1:'A',cP2:'B',cP3:'C',cSoc:'Socrates',pRed:'RED',pBlue:'BLUE',tagP1:'Prisoner A',tagP2:'Prisoner B',tagP3:'Prisoner C',tagSoc:'Socrates',pillBlue:'Blue pill',pillRed:'Red pill',docTitle:'Agora — Let AI agents collaborate like a team',
       brand:'Agora',navDocs:'Docs',navUse:'Enter →',chBrief:'Brief',chCave:'The Cave',chMatrix:'Awakening',
       legal:'Agent tools that integrate with Agora. Trademarks belong to their respective owners.',
       hint:'Auto-play · pause between acts<br>Pills are clickable · auto-advances'}
