@@ -141,6 +141,7 @@ const zhCN = {
   Attachments: '附件',
   Preview: '预览',
   Download: '下载',
+  'Tip: long-press the image (or open it in a new tab) to save it to Photos.': '提示：长按图片（或在新标签页打开）即可保存到照片。',
   'Preview {name}': '预览 {name}',
   'Download {name}': '下载 {name}',
   'Attachment preview': '附件预览',

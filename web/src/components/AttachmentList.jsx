@@ -102,6 +102,8 @@ function AttachmentPreview({ attachment, onClose, shareToken = null }) {
         </header>
         <div className="attachment-preview-content">
           {isImage && <img className="attachment-image-preview" src={attachmentUrl(attachment, true, shareToken)} alt={attachment.filename} />}
+          {/* 手机端（尤其 iOS）<a download> 会直接跳走且难存照片：图片用 inline 新标签打开，长按即可存。 */}
+          {isImage && <p className="attachment-save-hint">{t('Tip: long-press the image (or open it in a new tab) to save it to Photos.')}</p>}
           {/* Untrusted HTML: scripts may run for embedded charts, but without
               allow-same-origin they cannot touch cookies, storage, or this page.
               The server also sends CSP sandbox as a second layer. */}
@@ -129,7 +131,8 @@ function AttachmentPreview({ attachment, onClose, shareToken = null }) {
               {t('Open in new tab')}
             </a>
           )}
-          <a className="primary-action" href={attachmentUrl(attachment, false, shareToken)} download={attachment.filename}>
+          <a className="primary-action" href={attachmentUrl(attachment, isImage, shareToken)} download={attachment.filename}
+            target="_blank" rel="noopener noreferrer">
             {t('Download')}
           </a>
         </footer>
