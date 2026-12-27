@@ -272,7 +272,7 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
 
 /* 通天塔整页毛玻璃：全视口磨砂层（模糊整页背景，不只对话面板） */
 .babel-frost{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .6s ease;
-  background:rgba(255,252,247,.42);backdrop-filter:blur(16px) saturate(1.1);-webkit-backdrop-filter:blur(16px) saturate(1.1)}
+  background:rgba(255,252,247,.26);backdrop-filter:blur(9px) saturate(1.08);-webkit-backdrop-filter:blur(9px) saturate(1.08)}
 body[data-act="babel"] .babel-frost{opacity:1}
 /* ========== 通天塔页毛玻璃（仅这一幕） ========== */
 body[data-act="babel"] .nav-right .solid,body[data-act="babel"] .re{color:#fff}
@@ -287,7 +287,7 @@ body[data-act="babel"]{background:
     radial-gradient(50% 42% at 86% 18%, rgba(181,83,60,.10), transparent 60%),
     linear-gradient(135deg,#f6f2ec,#efe6d8)}
 /* ========== 洞穴：火光 + 影子 ========== */
-.stage{position:relative}
+.stage{position:relative;overflow:hidden}
 .act{position:relative;z-index:2}
 body[data-act="cave"] .stage::before{
   content:"";position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:12px;
