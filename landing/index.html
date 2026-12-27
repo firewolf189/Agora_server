@@ -28,8 +28,10 @@ body[data-act="cave"]{
 body[data-act="babel"]{
   --bg:#f6f2ec; --panel:#f6f2ec; --line:#e2d5c4; --fg:#2a211c; --soft:#6b5f57; --faint:#a2968c;
   --c1:#b5533c; --c2:#c97a52; --c3:#8d3f2c; --c4:#6b5844; --accent:#b5533c;
-  --font:var(--serif); --scan:0;
+  --font:var(--serif); --scan:1;
 }
+/* 通天塔白底用淡墨 scanline（学习觉醒全页波浪薯条纹理，含 header logo/按钮） */
+body[data-act="babel"]::after{background:repeating-linear-gradient(to bottom,rgba(42,33,28,0) 0 2px,rgba(42,33,28,.09) 2px 4px)}
 /* 通天塔：白色条纹质感（参考图实测 8px 周期/4px 亮）+ 白纱 30% */
 
 .babel-layer{position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:12px;opacity:0;transition:opacity .6s ease}
