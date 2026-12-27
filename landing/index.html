@@ -26,9 +26,15 @@ body[data-act="cave"]{
   --font:var(--serif); --scan:0;
 }
 body[data-act="babel"]{
-  --bg:#1a0f0b; --panel:#241510; --line:#3a2318; --fg:#f3e4d6; --soft:#d9a882; --faint:#8a5f47;
-  --c1:#b5533c; --c2:#c97a52; --c3:#8d3f2c; --c4:#e8dccf; --accent:#b5533c;
+  --bg:#f4ede3; --panel:#fbf6ee; --line:#e2d5c4; --fg:#2a2018; --soft:#8a6f57; --faint:#b09a82;
+  --c1:#b5533c; --c2:#c97a52; --c3:#8d3f2c; --c4:#6b5844; --accent:#b5533c;
   --font:var(--serif); --scan:0;
+}
+/* 通天塔白色朦胧雾感 */
+body[data-act="babel"] .stage::before{
+  content:"";position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:12px;
+  background:radial-gradient(120% 90% at 50% 0%, rgba(255,252,245,.7), transparent 60%),
+    radial-gradient(100% 80% at 50% 110%, rgba(181,83,60,.08), transparent 65%);
 }
 body[data-act="matrix"]{
   --bg:#050705; --panel:#0a0f0a; --line:#16301a; --fg:#39ff6a; --soft:#39ff6a; --faint:#1f7a35;
@@ -124,6 +130,7 @@ body::after{
 .ask.on{opacity:1}
 .merge{margin-top:11px;font-size:11.5px;color:var(--c1);opacity:0;transition:opacity .4s;
   border-top:1px solid var(--line);padding-top:9px;font-family:var(--sans)}
+#b_end{text-align:center;font-size:14px;letter-spacing:.05em}
 .merge.on{opacity:1}
 .final{margin-top:10px;font-size:16px;font-weight:700;letter-spacing:2px;color:var(--accent);
   opacity:0;transition:opacity .5s;text-align:center}
@@ -162,7 +169,7 @@ body{padding-top:96px}
   border:1px solid var(--line);border-radius:999px;padding:6px 12px;min-height:30px;cursor:pointer;transition:all .18s}
 .chapters button.on{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
 /* 深色幕：白色 logo */
-body[data-act="cave"] .brand-logo,body[data-act="babel"] .brand-logo,body[data-act="matrix"] .brand-logo{filter:brightness(0) invert(1)}
+body[data-act="cave"] .brand-logo,body[data-act="matrix"] .brand-logo{filter:brightness(0) invert(1)}
 /* ========== Agent 头像（logo） ========== */
 .row .av{width:22px;height:22px;border-radius:6px;flex:none;margin-top:1px;background:var(--card)}
 .row .av-contain{object-fit:contain;background:transparent}
@@ -255,7 +262,7 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
 body[data-act="cave"] .stage::before{
   content:"";position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:12px;
   background:
-    radial-gradient(130% 85% at 50% 118%, rgba(255,128,32,.30), rgba(181,83,60,.14) 42%, transparent 72%),
+    radial-gradient(130% 85% at 50% 118%, rgba(255,128,32,.42), rgba(181,83,60,.20) 42%, transparent 72%),
     radial-gradient(55% 48% at 16% -4%, rgba(0,0,0,.40), transparent 62%),
     radial-gradient(48% 42% at 84% 2%, rgba(0,0,0,.34), transparent 60%),
     radial-gradient(40% 36% at 50% -6%, rgba(0,0,0,.28), transparent 60%);
@@ -264,7 +271,7 @@ body[data-act="cave"] .stage::before{
 @keyframes fireflicker{0%,100%{opacity:.82}20%{opacity:1}45%{opacity:.68}65%{opacity:.94}85%{opacity:.76}}
 /* ========== 觉醒：代码雨层 ========== */
 .rain-layer{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;border-radius:12px;opacity:0;transition:opacity .8s ease}
-body[data-act="matrix"] .rain-layer{opacity:.13}
+body[data-act="matrix"] .rain-layer{opacity:.18}
 </style>
 </head>
 <body data-act="brief">
