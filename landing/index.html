@@ -25,6 +25,11 @@ body[data-act="cave"]{
   --c1:#c98a3e; --c2:#8a7a4a; --c3:#b0563a; --c4:#e8c07a; --accent:#f2d79a;
   --font:var(--serif); --scan:0;
 }
+body[data-act="babel"]{
+  --bg:#1a0f0b; --panel:#241510; --line:#3a2318; --fg:#f3e4d6; --soft:#d9a882; --faint:#8a5f47;
+  --c1:#b5533c; --c2:#c97a52; --c3:#8d3f2c; --c4:#e8dccf; --accent:#b5533c;
+  --font:var(--serif); --scan:0;
+}
 body[data-act="matrix"]{
   --bg:#050705; --panel:#0a0f0a; --line:#16301a; --fg:#39ff6a; --soft:#39ff6a; --faint:#1f7a35;
   --c1:#38e8d0; --c2:#39ff6a; --c3:#ffb347; --c4:#b07bff; --accent:#39ff6a;
@@ -157,7 +162,7 @@ body{padding-top:96px}
   border:1px solid var(--line);border-radius:999px;padding:6px 12px;min-height:30px;cursor:pointer;transition:all .18s}
 .chapters button.on{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
 /* 深色幕：白色 logo */
-body[data-act="cave"] .brand-logo,body[data-act="matrix"] .brand-logo{filter:brightness(0) invert(1)}
+body[data-act="cave"] .brand-logo,body[data-act="babel"] .brand-logo,body[data-act="matrix"] .brand-logo{filter:brightness(0) invert(1)}
 /* ========== Agent 头像（logo） ========== */
 .row .av{width:22px;height:22px;border-radius:6px;flex:none;margin-top:1px;background:var(--card)}
 .row .av-contain{object-fit:contain;background:transparent}
@@ -243,6 +248,23 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
 .foot-links a:hover{color:var(--accent)}
 .foot-legal{max-width:920px;margin:14px auto 0;padding:0 16px;font-size:12px;color:var(--faint)}
 @media (max-width:600px){.foot-inner{flex-direction:column;align-items:flex-start;gap:12px}}
+
+/* ========== 洞穴：火光 + 影子 ========== */
+.stage{position:relative}
+.act{position:relative;z-index:2}
+body[data-act="cave"] .stage::before{
+  content:"";position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:12px;
+  background:
+    radial-gradient(130% 85% at 50% 118%, rgba(255,128,32,.30), rgba(181,83,60,.14) 42%, transparent 72%),
+    radial-gradient(55% 48% at 16% -4%, rgba(0,0,0,.40), transparent 62%),
+    radial-gradient(48% 42% at 84% 2%, rgba(0,0,0,.34), transparent 60%),
+    radial-gradient(40% 36% at 50% -6%, rgba(0,0,0,.28), transparent 60%);
+  animation:fireflicker 3.4s ease-in-out infinite;
+}
+@keyframes fireflicker{0%,100%{opacity:.82}20%{opacity:1}45%{opacity:.68}65%{opacity:.94}85%{opacity:.76}}
+/* ========== 觉醒：代码雨层 ========== */
+.rain-layer{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;border-radius:12px;opacity:0;transition:opacity .8s ease}
+body[data-act="matrix"] .rain-layer{opacity:.13}
 </style>
 </head>
 <body data-act="brief">
@@ -267,6 +289,7 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
   </header>
 
   <div class="stage">
+    <canvas class="rain-layer" id="rain" aria-hidden="true"></canvas>
     <!-- ===== 序幕 ===== -->
     <section class="act" id="act-brief">
       <div class="title" data-i18n="titleBrief">序幕 · The Brief</div>
@@ -442,9 +465,9 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
 (function(){
   var L={
     b_you:'帮我给 Agora 想一个宣传首页，一提到 Agora 你们会第一时间想到什么？',
-    b_d1:'一提到 Agora，我会想到苏格拉底在广场上拉着人讨论真理，从洞穴，到广场。',
-    b_d2:'你们的想法太赞了。我来实现。',   /* Claude Code 实现 */
-    b_dev:'一提到 Agora，我会想到《黑客帝国》中尼奥觉醒的那一刻。',   /* Antigravity 灵感 */
+    b_d1:'一提到 Agora，我会想到苏格拉底在广场上拉着人讨论真理，从洞穴，到广场！',
+    b_d2:'你们的想法太赞了！我来实现！',   /* Claude Code 实现 */
+    b_dev:'一提到 Agora，我会想到《黑客帝国》中尼奥觉醒的那一刻！',   /* Antigravity 灵感 */
     b_babel:'一提到 Agora，我想到圣经里的通天塔！',   /* PI 通天塔灵感 */
     c_p1:'墙上那匹是马。', c_p2:'明明是一棵树。', c_p3:'你们都在胡说。',
     c_s1:'你们看见的，是实物吗？',
@@ -468,9 +491,9 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
   /* ===== i18N：英文台词表（boot 三行保留英文原片）===== */
   var L_EN={
     b_you:'Help me design a promo homepage for Agora. When you hear Agora, what comes to mind first?',
-    b_d1:'Agora makes me think of Socrates debating truth in the square — from the cave to the agora.',
-    b_d2:'Brilliant ideas. I\'ll build it.',
-    b_dev:'Agora makes me think of Neo awakening in The Matrix.',
+    b_d1:'Agora makes me think of Socrates debating truth in the square — from the cave to the agora!',
+    b_d2:'Brilliant ideas! I\'ll build it!',
+    b_dev:'Agora makes me think of Neo awakening in The Matrix!',
     b_babel:'Agora makes me think of the Tower of Babel in the Bible!',
     c_p1:'That\'s a horse on the wall.', c_p2:'It\'s clearly a tree.', c_p3:'You\'re both talking nonsense.',
     c_s1:'Are those real things you see?',
@@ -732,8 +755,27 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
       el('m_merge').textContent=T[LANG].mMergeRed;
     }
   }
+  /* ===== 黑客帝国代码雨（仅觉醒幕运行，淡） ===== */
+  var rainCv=el('rain'), rctx=rainCv?rainCv.getContext('2d'):null, rainRAF=null, rCols=0, rDrops=[], rFS=14;
+  var rChars='アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホ0123456789ABCDEFZ';
+  function sizeRain(){ if(!rainCv)return; rainCv.width=rainCv.offsetWidth; rainCv.height=rainCv.offsetHeight;
+    rCols=Math.max(1,Math.floor(rainCv.width/rFS)); rDrops=[]; for(var i=0;i<rCols;i++)rDrops[i]=Math.random()*-rainCv.height/rFS; }
+  function drawRain(){
+    if(!rctx){rainRAF=null;return;}
+    rctx.fillStyle='rgba(5,7,5,0.09)'; rctx.fillRect(0,0,rainCv.width,rainCv.height);
+    rctx.fillStyle='#39ff6a'; rctx.font=rFS+'px monospace';
+    for(var i=0;i<rCols;i++){ var ch=rChars[Math.floor(Math.random()*rChars.length)];
+      rctx.fillText(ch, i*rFS, rDrops[i]*rFS);
+      if(rDrops[i]*rFS>rainCv.height && Math.random()>0.975) rDrops[i]=0; rDrops[i]++; }
+    rainRAF=requestAnimationFrame(drawRain);
+  }
+  function startRain(){ if(rainRAF||!rctx)return; requestAnimationFrame(function(){ sizeRain(); drawRain(); }); }
+  function stopRain(){ if(rainRAF){cancelAnimationFrame(rainRAF);rainRAF=null;} if(rctx)rctx.clearRect(0,0,rainCv.width,rainCv.height); }
+  window.addEventListener('resize', function(){ if(cur==='matrix') sizeRain(); });
+
   function setAct(a){
     cur=a; Sfx.setAct(a);
+    if(a==='matrix'){startRain();}else{stopRain();}
     document.body.style.removeProperty('--bg');  // 清掉出洞时的 inline 覆盖，否则后续主题被压住
     document.body.setAttribute('data-act',a);
     ORDER.forEach(function(x){
