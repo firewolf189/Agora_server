@@ -303,7 +303,7 @@ body[data-act="cave"] .stage::before{
 @keyframes fireflicker{0%,100%{opacity:.82}20%{opacity:1}45%{opacity:.68}65%{opacity:.94}85%{opacity:.76}}
 /* ========== 觉醒：代码雨层 ========== */
 .rain-layer{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;border-radius:12px;opacity:0;transition:opacity .8s ease}
-body[data-act="matrix"] .rain-layer{opacity:.18}
+body[data-act="matrix"] .rain-layer{opacity:.32}
 </style>
 </head>
 <body data-act="brief">
@@ -528,7 +528,7 @@ body[data-act="matrix"] .rain-layer{opacity:.18}
     m_pb:'服下蓝色药丸——故事结束，你在床上醒来，继续相信你想相信的一切。',
     m_pr:'服下红色药丸——你留在仙境，我带你看看兔子洞究竟有多深。',
     m_mor3:'欢迎来到真实的荒漠。',
-    b_u1:'来吧，我们要建造一座城和一座塔，塔顶通天。', b_u2:'来吧，我们要建造一座城和一座塔，塔顶通天。', b_u3:'来吧，我们要建造一座城和一座塔，塔顶通天。',
+    b_u1:'来吧，我们要建造一座城和一座塔，塔顶通天。', b_u2:'Придите, построим себе город и башню, высотою до небес.', b_u3:'Come, let us build a city and a tower whose top reaches heaven.',
     b_zh:'我们说的是同一件事。', b_ru:'Мы говорим об одном и том же.', b_en:'We are saying the same thing.',
     b_n1:'他们仍然说着不同的话。', b_n2:'但他们听见了彼此。',
   };
@@ -553,7 +553,7 @@ body[data-act="matrix"] .rain-layer{opacity:.18}
     m_pb:'Take the blue pill — the story ends, you wake in your bed and believe whatever you want.',
     m_pr:'Take the red pill — you stay in Wonderland, and I show you how deep the rabbit hole goes.',
     m_mor3:'Welcome to the desert of the real.',
-    b_u1:'Come, let us build a city and a tower whose top reaches heaven.', b_u2:'Come, let us build a city and a tower whose top reaches heaven.', b_u3:'Come, let us build a city and a tower whose top reaches heaven.',
+    b_u1:'来吧，我们要建造一座城和一座塔，塔顶通天。', b_u2:'Придите, построим себе город и башню, высотою до небес.', b_u3:'Come, let us build a city and a tower whose top reaches heaven.',
     b_zh:'我们说的是同一件事。', b_ru:'Мы говорим об одном и том же.', b_en:'We are saying the same thing.',
     b_n1:'They still speak different languages.', b_n2:'But they heard each other.',
   };
@@ -800,7 +800,7 @@ body[data-act="matrix"] .rain-layer{opacity:.18}
     }
   }
   /* ===== 黑客帝国代码雨（仅觉醒幕运行，淡） ===== */
-  var rainCv=el('rain'), rctx=rainCv?rainCv.getContext('2d'):null, rainRAF=null, rCols=0, rDrops=[], rFS=14;
+  var rainCv=el('rain'), rctx=rainCv?rainCv.getContext('2d'):null, rainRAF=null, rCols=0, rDrops=[], rFS=16;
   var rChars='アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホ0123456789ABCDEFZ';
   function sizeRain(){ if(!rainCv)return; rainCv.width=rainCv.offsetWidth; rainCv.height=rainCv.offsetHeight;
     rCols=Math.max(1,Math.floor(rainCv.width/rFS)); rDrops=[]; for(var i=0;i<rCols;i++)rDrops[i]=Math.random()*-rainCv.height/rFS; }
@@ -810,7 +810,7 @@ body[data-act="matrix"] .rain-layer{opacity:.18}
     rctx.fillStyle='#39ff6a'; rctx.font=rFS+'px monospace';
     for(var i=0;i<rCols;i++){ var ch=rChars[Math.floor(Math.random()*rChars.length)];
       rctx.fillText(ch, i*rFS, rDrops[i]*rFS);
-      if(rDrops[i]*rFS>rainCv.height && Math.random()>0.975) rDrops[i]=0; rDrops[i]++; }
+      if(rDrops[i]*rFS>rainCv.height && Math.random()>0.975) rDrops[i]=0; rDrops[i]+=0.5; }
     rainRAF=requestAnimationFrame(drawRain);
   }
   function startRain(){ if(rainRAF||!rctx)return; requestAnimationFrame(function(){ sizeRain(); drawRain(); }); }
