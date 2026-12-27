@@ -269,7 +269,13 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
 @media (max-width:600px){.foot-inner{flex-direction:column;align-items:flex-start;gap:12px}}
 
 
+
+/* 通天塔整页毛玻璃：全视口磨砂层（模糊整页背景，不只对话面板） */
+.babel-frost{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .6s ease;
+  background:rgba(255,252,247,.42);backdrop-filter:blur(16px) saturate(1.1);-webkit-backdrop-filter:blur(16px) saturate(1.1)}
+body[data-act="babel"] .babel-frost{opacity:1}
 /* ========== 通天塔页毛玻璃（仅这一幕） ========== */
+body[data-act="babel"] .nav-right .solid,body[data-act="babel"] .re{color:#fff}
 body[data-act="babel"] header{background:linear-gradient(180deg,rgba(246,242,236,.88),rgba(246,242,236,.4) 70%,transparent);backdrop-filter:blur(10px) saturate(1.05);-webkit-backdrop-filter:blur(10px) saturate(1.05)}
 body[data-act="babel"] .stage{
   background:color-mix(in srgb,var(--panel) 55%,transparent);
@@ -301,6 +307,7 @@ body[data-act="matrix"] .rain-layer{opacity:.18}
 <body data-act="brief">
 <div class="flood" id="flood"></div>
 <div id="iris" aria-hidden="true"></div>
+<div class="babel-frost" aria-hidden="true"></div>
 <div class="wrap">
   <header>
     <div class="nav-top">
