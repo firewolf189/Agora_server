@@ -232,6 +232,17 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
   /* 折叠结局时横排规则必须让位 */
   body[data-act="matrix"] .act.collapsed .row{display:none !important}
 }
+
+/* ========== 底部 footer（隐私/免责，沿用旧首页） ========== */
+.site-foot{border-top:1px solid var(--line);margin-top:34px;padding:26px 0 40px;background:var(--panel);transition:background .5s,border-color .5s}
+.foot-inner{max-width:920px;margin:0 auto;padding:0 16px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.foot-tag{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft)}
+.foot-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none}
+.foot-links{display:flex;gap:18px;flex-wrap:wrap}
+.foot-links a{font-size:13px;color:var(--soft);text-decoration:none;transition:color .18s}
+.foot-links a:hover{color:var(--accent)}
+.foot-legal{max-width:920px;margin:14px auto 0;padding:0 16px;font-size:12px;color:var(--faint)}
+@media (max-width:600px){.foot-inner{flex-direction:column;align-items:flex-start;gap:12px}}
 </style>
 </head>
 <body data-act="brief">
@@ -349,10 +360,10 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
         <div class="tag">MORPHEUS</div><div class="txtbox"><span class="txt"></span><span class="caret" data-name="Morpheus"></span></div>
       </div>
       <div class="row" id="m_pb" style="--c:#4a9eff;--bd:-.29s">
-        <div class="tag">BLUE</div><div class="txtbox"><span class="txt"></span><span class="caret" data-name="蓝药丸" data-i18n-name="pBlue"></span></div>
+        <div class="tag">MORPHEUS</div><div class="txtbox"><span class="txt"></span><span class="caret" data-name="Morpheus"></span></div>
       </div>
       <div class="row" id="m_pr" style="--c:#ff4d4d;--bd:-.62s">
-        <div class="tag">RED</div><div class="txtbox"><span class="txt"></span><span class="caret" data-name="红药丸" data-i18n-name="pRed"></span></div>
+        <div class="tag">MORPHEUS</div><div class="txtbox"><span class="txt"></span><span class="caret" data-name="Morpheus"></span></div>
       </div>
       <div class="pills" id="m_pills">
         <button class="pill" id="pickB" style="--c:#4a9eff"><span class="dot"></span><span data-i18n="pillBlue">蓝药丸</span></button>
@@ -374,13 +385,27 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
   </div>
 </div>
 
+<footer class="site-foot">
+  <div class="foot-inner">
+    <div class="foot-tag"><span class="foot-dot"></span><span data-i18n="footTag">Agora · 自托管多 Agent 协作平台</span></div>
+    <div class="foot-links">
+      <a href="/docs/" data-i18n="footDocs">产品文档</a>
+      <a href="/docs/隐私政策.html" data-i18n="footPrivacy">隐私政策</a>
+      <a href="/docs/服务条款.html" data-i18n="footTerms">服务条款</a>
+      <a href="/app/" data-i18n="footConsole">控制台</a>
+      <a href="/healthz" data-i18n="footStatus">服务状态</a>
+    </div>
+  </div>
+  <div class="foot-legal"><span data-i18n="footCopyright">© 2026 Agora</span></div>
+</footer>
+
 <script>
 (function(){
   var L={
-    b_you:'帮 Agora 设计一个宣传首页。要有思辨，紧扣主题。',
-    b_d1:'一想到 agora，就是苏格拉底。从洞穴，走到广场。',
+    b_you:'帮我给 Agora 想一个宣传首页，一提到 Agora 你们会第一时间想到什么？',
+    b_d1:'一提到 Agora，我会想到苏格拉底在广场上拉着人讨论真理，从洞穴，到广场。',
     b_d2:'你们的想法太赞了。我来实现。',   /* Claude Code 实现 */
-    b_dev:'我想到《黑客帝国》。尼奥睁眼那一刻。',   /* Antigravity 灵感 */
+    b_dev:'一提到 Agora，我会想到《黑客帝国》中尼奥觉醒的那一刻。',   /* Antigravity 灵感 */
     c_p1:'墙上那匹是马。', c_p2:'明明是一棵树。', c_p3:'你们都在胡说。',
     c_s1:'你们看见的，是实物吗？',
     c_q1:'……是影子。', c_q2:'是影子。', c_q3:'可我只见过影子。',
@@ -399,10 +424,10 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
 
   /* ===== i18N：英文台词表（boot 三行保留英文原片）===== */
   var L_EN={
-    b_you:'Design a promo homepage for Agora. Thoughtful, on-theme.',
-    b_d1:'Agora makes me think of Socrates. From the cave to the agora.',
+    b_you:'Help me design a promo homepage for Agora. When you hear Agora, what comes to mind first?',
+    b_d1:'Agora makes me think of Socrates debating truth in the square — from the cave to the agora.',
     b_d2:'Brilliant ideas. I\'ll build it.',
-    b_dev:'I think of The Matrix. Neo opening his eyes.',
+    b_dev:'Agora makes me think of Neo awakening in The Matrix.',
     c_p1:'That\'s a horse on the wall.', c_p2:'It\'s clearly a tree.', c_p3:'You\'re both talking nonsense.',
     c_s1:'Are those real things you see?',
     c_q1:'...Shadows.', c_q2:'Shadows.', c_q3:'But I\'ve only ever seen shadows.',
@@ -431,7 +456,7 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
       sfxOff:'🔇',sfxOn:'🔊',routeLabel:'路由',routePick:'选派 <b>3</b> 位 Agent',cP1:'甲',cP2:'乙',cP3:'丙',cSoc:'苏格拉底',pRed:'红药丸',pBlue:'蓝药丸',tagP1:'囚徒甲',tagP2:'囚徒乙',tagP3:'囚徒丙',tagSoc:'苏格拉底',pillBlue:'蓝药丸',pillRed:'红药丸',docTitle:'Agora — 让一群 AI Agent，像团队一样协作',
       brand:'Agora',navDocs:'文档',navUse:'进入使用 →',chBrief:'序幕',chCave:'洞穴',chMatrix:'觉醒',
       legal:'以上为可接入 Agora 的 Agent 工具 · 商标归各自所有',
-      hint:'自动连播 · 幕间稍停<br>药丸可点，不点也会继续'},
+      hint:'自动连播 · 幕间稍停<br>药丸可点，不点也会继续',footTag:'Agora · 自托管多 Agent 协作平台',footDocs:'产品文档',footPrivacy:'隐私政策',footTerms:'服务条款',footConsole:'控制台',footStatus:'服务状态',footCopyright:'© 2026 Agora'},
     en:{titleBrief:'Prologue · The Brief',titleCave:'Act I · From Cave to Agora',titleMatrix:'Act II · Awakening',
       cRev:'ἀγορά · From the cave to the agora',cCap:'They\'re not less smart — they\'ve never seen each other.',
       mAsk:'Choose. After this, there\'s no turning back.',
@@ -443,7 +468,7 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
       sfxOff:'🔇',sfxOn:'🔊',routeLabel:'Routing',routePick:'Dispatching <b>3</b> agents',cP1:'A',cP2:'B',cP3:'C',cSoc:'Socrates',pRed:'RED',pBlue:'BLUE',tagP1:'Prisoner A',tagP2:'Prisoner B',tagP3:'Prisoner C',tagSoc:'Socrates',pillBlue:'Blue pill',pillRed:'Red pill',docTitle:'Agora — Let AI agents collaborate like a team',
       brand:'Agora',navDocs:'Docs',navUse:'Enter →',chBrief:'Brief',chCave:'The Cave',chMatrix:'Awakening',
       legal:'Agent tools that integrate with Agora. Trademarks belong to their respective owners.',
-      hint:'Auto-play · pause between acts<br>Pills are clickable · auto-advances'}
+      hint:'Auto-play · pause between acts<br>Pills are clickable · auto-advances',footTag:'Agora · self-hosted multi-agent collaboration',footDocs:'Docs',footPrivacy:'Privacy',footTerms:'Terms',footConsole:'Console',footStatus:'Status',footCopyright:'© 2026 Agora'}
   };
   function applyI18n(){
     document.title = T[LANG].docTitle;
