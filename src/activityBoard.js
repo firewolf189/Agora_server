@@ -731,6 +731,7 @@ export function createActivityBoard({
       id: facts.member.id,
       name: facts.member.name,
       displayName: facts.member.display_name || facts.member.name,
+      avatarUrl: facts.member.avatar_url || null,
       runtime: facts.member.runtime,
       model: facts.member.model,
       computerId: facts.member.computer_id || null,

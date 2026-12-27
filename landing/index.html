@@ -516,7 +516,7 @@ body[data-act="matrix"] .rain-layer{opacity:.32}
     b_dev:'一提到 Agora，我会想到《黑客帝国》中尼奥觉醒的那一刻！',   /* Antigravity 灵感 */
     b_babel:'一提到 Agora，我想到圣经里的通天塔！',   /* PI 通天塔灵感 */
     c_p1:'墙上那匹是马。', c_p2:'明明是一棵树。', c_p3:'你们都在胡说。',
-    c_s1:'你们看见的，是实物吗？',
+    c_s1:'你们看见的，是真相吗？',
     c_q1:'……是影子。', c_q2:'是影子。', c_q3:'可我只见过影子。',
     c_s2:'转过身来。',
     c_t1:'火在我们背后。我们一直背对着光。',
@@ -541,7 +541,7 @@ body[data-act="matrix"] .rain-layer{opacity:.32}
     b_dev:'Agora makes me think of Neo awakening in The Matrix!',
     b_babel:'Agora makes me think of the Tower of Babel in the Bible!',
     c_p1:'That\'s a horse on the wall.', c_p2:'It\'s clearly a tree.', c_p3:'You\'re both talking nonsense.',
-    c_s1:'Are those real things you see?',
+    c_s1:'Are you seeing the truth?',
     c_q1:'...Shadows.', c_q2:'Shadows.', c_q3:'But I\'ve only ever seen shadows.',
     c_s2:'Turn around.',
     c_t1:'The fire is behind us. We\'ve had our backs to the light.',
@@ -778,7 +778,7 @@ body[data-act="matrix"] .rain-layer{opacity:.32}
     },SP[id]||48);
     ints.push(t);
   }
-  function show(id){var n=el(id); if(n){n.classList.add('on'); Sfx.beat(cur); if(cur==='cave')Sfx.drip();}}
+  function show(id){var n=el(id); if(n){n.classList.add('on'); Sfx.beat(cur);}}
   function say(id){show(id); type(id);}
   function many(ids){ids.forEach(function(id,k){show(id); later(function(){type(id)},k*140);});}
   function sync(ids){ids.forEach(function(id){show(id); type(id);});}   /* 锁步：同 tick 全启动，零错峰 */
@@ -810,7 +810,7 @@ body[data-act="matrix"] .rain-layer{opacity:.32}
     rctx.fillStyle='#39ff6a'; rctx.font=rFS+'px monospace';
     for(var i=0;i<rCols;i++){ var ch=rChars[Math.floor(Math.random()*rChars.length)];
       rctx.fillText(ch, i*rFS, rDrops[i]*rFS);
-      if(rDrops[i]*rFS>rainCv.height && Math.random()>0.975) rDrops[i]=0; rDrops[i]+=0.5; }
+      if(rDrops[i]*rFS>rainCv.height && Math.random()>0.975) rDrops[i]=0; rDrops[i]+=0.28; }
     rainRAF=requestAnimationFrame(drawRain);
   }
   function startRain(){ if(rainRAF||!rctx)return; requestAnimationFrame(function(){ sizeRain(); drawRain(); }); }
@@ -864,7 +864,7 @@ body[data-act="matrix"] .rain-layer{opacity:.32}
       later(function(){many(['c_p1','c_p2','c_p3'])},300); // 三囚徒同时
       later(function(){say('c_s1')},2400);
       later(function(){many(['c_q1','c_q2','c_q3'])},4000);// 三人同时
-      later(function(){Sfx.turn();say('c_s2')},5800);
+      later(function(){say('c_s2')},5800);
       later(function(){say('c_t1')},6900);
       later(function(){say('c_s3')},9000);
       later(function(){document.body.style.setProperty('--bg','#2a1d10');},10100); // 出洞转亮（囚徒甲末句已删）
