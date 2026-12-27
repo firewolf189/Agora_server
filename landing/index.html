@@ -31,7 +31,7 @@ body[data-act="babel"]{
   --font:var(--serif); --scan:0;
 }
 /* 通天塔：白色条纹质感（参考图实测 8px 周期/4px 亮）+ 白纱 30% */
-body[data-act="babel"] .stage{background:#f6f2ec;border:1px solid var(--line);box-shadow:none;overflow:hidden}
+
 .babel-layer{position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:12px;opacity:0;transition:opacity .6s ease}
 body[data-act="babel"] .babel-layer{opacity:1}
 .babel-layer.stripe1{background-image:repeating-linear-gradient(to bottom,rgba(255,255,255,.52) 0px,rgba(255,255,255,.52) 4px,rgba(255,255,255,0) 4px,rgba(255,255,255,0) 8px);mix-blend-mode:screen}
@@ -90,16 +90,14 @@ body::after{
 .boot .ln{opacity:0;transition:opacity .25s}
 .boot .ln.on{opacity:1}
 
-.row{display:flex;gap:8px;margin-top:14px;opacity:0;transform:translateY(5px);
+.row{display:flex;gap:8px;margin-top:18px;opacity:0;transform:translateY(5px);
   /* 18px 是硬下限：光标名牌高约17px且悬在光标上方，行距小于它就会盖住上一行正文 */
   transition:opacity .3s,transform .3s}
 .row.on{opacity:1;transform:none}
 .tag{flex:none;width:90px;text-align:right;font-size:14px;color:var(--fg);padding-top:0;
   font-family:var(--sans);font-weight:600;opacity:.92;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.txtbox{flex:1;min-width:0;font-size:14px;border:1px solid rgba(255,255,255,.10);border-left:2px solid var(--c);padding:4px 8px;
-  color:var(--fg);font-family:var(--font);border-radius:8px;
-  background:color-mix(in srgb,var(--panel) 42%,transparent);
-  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.txtbox{flex:1;min-width:0;font-size:14px;border-left:2px solid var(--c);padding-left:9px;
+  color:var(--fg);font-family:var(--font)}
 .txtbox .txt{white-space:pre-wrap;word-break:break-word}
 
 .caret{display:inline-block;width:2px;height:1.05em;background:var(--c);vertical-align:-.16em;
@@ -229,7 +227,7 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
   .ctrl{justify-content:flex-end;gap:14px}   /* PC：下一幕靠右（箭头方向） */
   .stage{padding:36px 34px 30px;margin-top:30px}
   .title{font-size:26px;margin-bottom:34px}
-  .txtbox{font-size:20px;padding:8px 12px;line-height:1.65}
+  .txtbox{font-size:20px;padding-left:16px;line-height:1.65}
   .tag{font-size:20px;width:124px}
   .row{margin-top:28px;gap:14px}
   .row .av{width:30px;height:30px;border-radius:8px}
@@ -271,19 +269,16 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
 @media (max-width:600px){.foot-inner{flex-direction:column;align-items:flex-start;gap:12px}}
 
 
-/* ========== 全页毛玻璃：柔光底 + 磨砂面板 ========== */
-body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
-  background:
-    radial-gradient(55% 45% at 16% 10%, color-mix(in srgb,var(--accent) 22%, transparent), transparent 62%),
-    radial-gradient(50% 42% at 86% 18%, color-mix(in srgb,var(--c2,#888) 16%, transparent), transparent 60%),
-    radial-gradient(65% 55% at 50% 108%, color-mix(in srgb,var(--panel) 60%, transparent), transparent 68%);
-  transition:background .6s ease}
-body[data-act="babel"]::before{opacity:.5}
-.stage{background:color-mix(in srgb,var(--panel) 62%,transparent);
+/* ========== 通天塔页毛玻璃（仅这一幕） ========== */
+body[data-act="babel"] .stage{
+  background:color-mix(in srgb,var(--panel) 55%,transparent);
   backdrop-filter:blur(14px) saturate(1.05);-webkit-backdrop-filter:blur(14px) saturate(1.05);
-  border:1px solid rgba(255,255,255,.14);box-shadow:0 10px 40px rgba(0,0,0,.10)}
-/* babel 条纹/纱层在玻璃之上（不参与模糊，保留质感） */
-body[data-act="babel"] .stage{overflow:hidden}
+  border:1px solid rgba(255,255,255,.16);box-shadow:0 10px 40px rgba(42,33,28,.08);overflow:hidden}
+/* 通天塔柔光底（玻璃后） */
+body[data-act="babel"]{background:
+    radial-gradient(55% 45% at 16% 10%, rgba(201,122,82,.14), transparent 62%),
+    radial-gradient(50% 42% at 86% 18%, rgba(181,83,60,.10), transparent 60%),
+    linear-gradient(135deg,#f6f2ec,#efe6d8)}
 /* ========== 洞穴：火光 + 影子 ========== */
 .stage{position:relative}
 .act{position:relative;z-index:2}
