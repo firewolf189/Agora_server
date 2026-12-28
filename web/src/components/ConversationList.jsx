@@ -35,7 +35,7 @@ export default function ConversationList({ groups, directEntries, unreadCounts =
   const needle = query.trim().toLowerCase()
   const entries = [
     ...groups.map((channel) => ({ channel, name: channel.name, kind: 'groups' })),
-    ...directEntries.map(({ agent, channel }) => ({ agent, channel, name: agentDisplayName(agent), kind: 'dm' })),
+    ...directEntries.map(({ agent, channel, presence }) => ({ agent, channel, presence, name: agentDisplayName(agent), kind: 'dm' })),
   ].filter(({ kind, name, agent }) => (segment === 'all' || kind === segment)
     && (!needle || [name, agent?.name].some((value) => String(value || '').toLowerCase().includes(needle))))
     .sort((a, b) => (Date.parse(b.channel?.lastMessage?.at) || 0) - (Date.parse(a.channel?.lastMessage?.at) || 0))
@@ -60,7 +60,7 @@ export default function ConversationList({ groups, directEntries, unreadCounts =
         </div>
       </header>
       <div className="conversation-list-scroll">
-        {entries.map(({ agent, channel, name, kind }) => {
+        {entries.map(({ agent, channel, name, kind, presence }) => {
           const unread = unreadCounts[channel?.id] || 0
           return <button key={channel?.id || `agent:${agent.id}`} type="button" className="conversation-item"
             onClick={() => channel ? onSelect(channel.id) : onOpenDm(agent.id)}>
@@ -71,7 +71,8 @@ export default function ConversationList({ groups, directEntries, unreadCounts =
               <span className="conversation-preview">{previewText(channel, t) || (!channel ? t('Start a direct message') : '')}</span>
             </span>
             <span className="conversation-meta">
-              <time className="conversation-time">{listTime(channel?.lastMessage?.at, language)}</time>
+              {channel?.lastMessage?.at && <time className="conversation-time">{listTime(channel.lastMessage.at, language)}</time>}
+              {presence && <span className={`agent-state dm-agent-state ${presence.tone}`}>{t(presence.label)}</span>}
               {unread > 0 && <span className="channel-unread" aria-label={t('{count} unread', { count: unread })}>{unread > 99 ? '99+' : unread}</span>}
             </span>
           </button>

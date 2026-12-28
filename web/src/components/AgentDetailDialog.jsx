@@ -7,7 +7,7 @@ import { useI18n } from '../i18n.jsx'
 // 群聊中点击 Agent 头像/名字弹出的独立详情窗口，内容与右侧面板一致。
 export default function AgentDetailDialog({
   agent,
-  boardAgent = null,
+  boardAgent,
   boardNowMs = null,
   computers,
   onClose,

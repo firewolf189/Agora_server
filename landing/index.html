@@ -58,7 +58,8 @@ body[data-act="matrix"]{
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 body{
   background:var(--bg); color:var(--fg); font-family:var(--font);
-  line-height:1.7; padding:14px 12px 20px; min-height:100vh; min-height:100svh;
+  line-height:1.7; min-height:100vh; min-height:100dvh;
+  display:flex;flex-direction:column;
   -webkit-font-smoothing:antialiased; overflow-x:hidden;
   transition:background .5s ease,color .5s ease;
 }
@@ -67,7 +68,7 @@ body::after{
   background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0 2px,rgba(0,0,0,.28) 2px 4px);
   mix-blend-mode:multiply; transition:opacity .5s;
 }
-.wrap{max-width:620px;margin:0 auto;position:relative;z-index:2}
+.wrap{width:calc(100% - 24px);max-width:620px;margin:0 auto 34px;position:relative;z-index:2}
 
 /* 转场：光标颜色扩散 */
 .flood{position:fixed;inset:0;z-index:80;pointer-events:none;opacity:0;
@@ -260,7 +261,8 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
 }
 
 /* ========== 底部 footer（隐私/免责，沿用旧首页） ========== */
-.site-foot{border-top:1px solid var(--line);margin-top:34px;padding:26px 0 40px;background:var(--panel);transition:background .5s,border-color .5s}
+.site-foot{border-top:1px solid var(--line);margin-top:auto;padding:26px 0 40px;
+  padding-bottom:max(40px,env(safe-area-inset-bottom));background:var(--panel);transition:background .5s,border-color .5s}
 .foot-inner{max-width:920px;margin:0 auto;padding:0 16px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
 .foot-tag{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft)}
 .foot-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none}
@@ -269,6 +271,11 @@ body[data-act="brief"] .nav-right .solid,body[data-act="brief"] .re{color:#fff}
 .foot-links a:hover{color:var(--accent)}
 .foot-legal{max-width:920px;margin:14px auto 0;padding:0 16px;font-size:12px;color:var(--faint)}
 @media (max-width:600px){.foot-inner{flex-direction:column;align-items:flex-start;gap:12px}}
+@media (min-width:900px) and (min-height:680px){
+  body{height:100vh;height:100dvh;overflow:hidden}
+  .story-scroll{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-gutter:stable both-edges}
+  .site-foot{flex:none}
+}
 
 
 
@@ -310,6 +317,7 @@ body[data-act="matrix"] .rain-layer{opacity:.32}
 <div class="flood" id="flood"></div>
 <div id="iris" aria-hidden="true"></div>
 <div class="babel-frost" aria-hidden="true"></div>
+<main class="story-scroll" id="story-scroll">
 <div class="wrap">
   <header>
     <div class="nav-top">
@@ -493,6 +501,7 @@ body[data-act="matrix"] .rain-layer{opacity:.32}
     <button class="re" id="nextBtn">下一幕 →</button>
   </div>
 </div>
+</main>
 
 <footer class="site-foot">
   <div class="foot-inner">
@@ -819,6 +828,7 @@ body[data-act="matrix"] .rain-layer{opacity:.32}
   window.addEventListener('resize', function(){ if(cur==='matrix') sizeRain(); });
 
   function setAct(a){
+    if (a!==cur) el('story-scroll').scrollTop=0;
     cur=a; Sfx.setAct(a);
     if(a==='matrix'){startRain();}else{stopRain();}
     document.body.style.removeProperty('--bg');  // 清掉出洞时的 inline 覆盖，否则后续主题被压住

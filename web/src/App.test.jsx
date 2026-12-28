@@ -869,6 +869,42 @@ describe('channel files', () => {
 })
 
 describe('agent presence', () => {
+  it('shares the activity snapshot and live transitions across the board, DMs and Agents', async () => {
+    const backend = createBackend()
+    const { user } = await renderWorkspace(backend)
+    const source = MockEventSource.instances.find(({ url }) => url === '/api/activity-board/events')
+    const boardRow = { id: coder.id, displayName: coder.displayName, running: true }
+    const emitBoard = (agents) => act(() => source.emit('agent.board', {
+      generatedAt: new Date().toISOString(), agents,
+      counts: { running: agents.length, working: agents.filter((agent) => agent.working).length },
+    }))
+    const dm = () => within(screen.getByRole('navigation', { name: 'Direct messages' }))
+    expect(dm().getByRole('button', { name: /Coder.*Unknown state/ })).toBeInTheDocument()
+    emitBoard([{ ...boardRow, working: true }])
+    expect(dm().getByRole('button', { name: /Coder.*Working/ })).toBeInTheDocument()
+    expect(dm().getByRole('button', { name: /Planner.*Disconnected/ })).toBeInTheDocument()
+    expect(screen.getByText('Working · 1')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Agents', exact: true }))
+    const tree = within(screen.getByLabelText('Machine and agent resources'))
+    await user.click(tree.getByRole('button', { name: /Coder.*Working/ }))
+    const detail = within(screen.getByRole('region', { name: 'Resource details' }))
+    expect(detail.getAllByText('Working')).toHaveLength(2)
+    emitBoard([{ ...boardRow, working: false, idle: true }])
+    expect(tree.getByRole('button', { name: /Coder.*Idle/ })).toBeInTheDocument()
+    expect(detail.getAllByText('Idle')).toHaveLength(2)
+    expect(screen.getByText('Working · 0')).toBeInTheDocument()
+    emitBoard([])
+    expect(tree.getByRole('button', { name: /Coder.*Disconnected/ })).toBeInTheDocument()
+    expect(detail.getAllByText('Disconnected')).toHaveLength(2)
+    expect(screen.getByText('No agent session is online')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Chat', exact: true }))
+    expect(dm().getByRole('button', { name: /Coder.*Disconnected/ })).toBeInTheDocument()
+    emitBoard([{ ...boardRow, working: false, holding: true }])
+    expect(dm().getByRole('button', { name: /Coder.*Idle/ })).toBeInTheDocument()
+  })
+
   it('reports connection state only; stale activity frames never read as thinking', () => {
     const activity = { detailKind: 'runtime_error', detail: 'previous failure' }
     expect(agentPresence({ status: 'inactive', started: false, activity }).label).toBe('Offline')

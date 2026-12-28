@@ -2,6 +2,18 @@ export function agentDisplayName(agent) {
   return agent?.displayName || agent?.name || ''
 }
 
+// undefined 表示尚未收到快照；null 表示已经收到快照，但没有在线会话。
+export function activityAgentFor(boardAgents, id) {
+  return boardAgents == null ? undefined : boardAgents.find((item) => item.id === id) ?? null
+}
+
+export function activityPresence(boardAgent) {
+  if (boardAgent === undefined) return { tone: 'unknown', label: 'Unknown state' }
+  if (!boardAgent?.running) return { tone: 'offline', label: 'Disconnected' }
+  if (boardAgent.working) return { tone: 'working', label: 'Working' }
+  return { tone: 'idle', label: 'Idle' }
+}
+
 // 连接态口径（2026-12-26 按聊天页需求修正）：
 // - working（绿）：lifecycleState=running —— 进程在跑，工作中
 // - connecting（黄）：starting/stopping —— 启动/停止过渡

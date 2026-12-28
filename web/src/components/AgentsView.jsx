@@ -3,7 +3,7 @@ import { api } from '../api.js'
 import { withToken } from '../authToken.js'
 import { isHostedMachine, machineRows, versionNewer, upgradeState } from '../machines.js'
 import UpgradeProgressSteps from './UpgradeProgressSteps.jsx'
-import { agentDisplayName, agentPresence } from '../presence.js'
+import { activityAgentFor, activityPresence, agentDisplayName } from '../presence.js'
 import { activitySubtitle } from '../activityFormat.js'
 import { runtimeLabel } from '../runtimes.js'
 import { useI18n } from '../i18n.jsx'
@@ -27,7 +27,7 @@ function machineLabel(machine, t) {
 
 // 升级进度步骤清单见 UpgradeProgressSteps（与 MachinesView 卡片共用）。
 
-export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onServerEvent, autoOpenCreate = false, onCreateConsumed, boardAgents = [], mobileHeader, onViewMachines }) {
+export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onServerEvent, autoOpenCreate = false, onCreateConsumed, boardAgents = null, mobileHeader, onViewMachines }) {
   const { language, t } = useI18n()
   const allMachines = machineRows(agents, computers)
   const machines = allMachines.filter((machine) => !isHostedMachine(machine))
@@ -57,8 +57,9 @@ export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onS
     : selection?.type === 'machine'
       ? machines.find((machine) => machine.id === selection.id) || null
       : machines[0] || null
-  const selectedPresence = selectedAgent ? agentPresence(selectedAgent) : null
-  const selectedBoardAgent = selectedAgent ? boardAgents.find((item) => item.id === selectedAgent.id) || null : null
+  const presenceFor = (agent) => activityPresence(activityAgentFor(boardAgents, agent.id))
+  const selectedBoardAgent = activityAgentFor(boardAgents, selectedAgent?.id)
+  const selectedPresence = activityPresence(selectedBoardAgent)
 
   const [showMachineHint, setShowMachineHint] = useState(false)
   useEffect(() => {
@@ -216,7 +217,7 @@ export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onS
       {compact && !selectedAgent ? <section className="mobile-inventory-list" aria-label={t('Agents')}>
         {agents.map((agent) => {
           const machine = machines.find((item) => item.id === (agent.computerId || 'local'))
-          const presence = agentPresence(agent)
+          const presence = presenceFor(agent)
           return <button className="mobile-flat-row" type="button" key={agent.id}
             onClick={() => { setSelection({ type: 'agent', id: agent.id }); setNotice(''); setError('') }}>
             <Avatar as="span" className="avatar" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />
@@ -241,7 +242,7 @@ export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onS
                 </button>
                 <div className="resource-agent-tree">
                   {machine.agents.map((agent) => {
-                    const presence = agentPresence(agent)
+                    const presence = presenceFor(agent)
                     return (
                       <button type="button" key={agent.id} className={`resource-agent-row ${selectedAgent?.id === agent.id ? 'selected' : ''}`}
                         onClick={() => { setSelection({ type: 'agent', id: agent.id }); setNotice(''); setError('') }}>
@@ -260,7 +261,7 @@ export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onS
               <div className="resource-tree-heading"><span>{t('Agents')}</span><b>{hostedAgents.length}</b></div>
               <div className="resource-agent-tree">
                 {hostedAgents.map((agent) => {
-                  const presence = agentPresence(agent)
+                  const presence = presenceFor(agent)
                   return <button type="button" key={agent.id} className={`resource-agent-row ${selectedAgent?.id === agent.id ? 'selected' : ''}`}
                     onClick={() => { setSelection({ type: 'agent', id: agent.id }); setNotice(''); setError('') }}>
                     <span className="tree-branch" aria-hidden="true" /><span className={`status-dot ${presence.tone}`} />
@@ -349,7 +350,7 @@ export default function AgentsView({ agents, computers, onOpenDm, onRefresh, onS
                 </div></section>
                 <section className="detail-section"><h3>{t('Agents on this machine')} <span>{selectedMachine.agents.length}</span></h3><div className="machine-agent-list">
                   {selectedMachine.agents.map((agent) => <button type="button" key={agent.id} onClick={() => setSelection({ type: 'agent', id: agent.id })}>
-                    <span className="machine-agent-name"><Avatar as="span" className="avatar small" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />{agentDisplayName(agent)}</span><small>{runtimeLabel(agent.runtime)} · {t(agentPresence(agent).label)}</small>
+                    <span className="machine-agent-name"><Avatar as="span" className="avatar small" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />{agentDisplayName(agent)}</span><small>{runtimeLabel(agent.runtime)} · {t(presenceFor(agent).label)}</small>
                   </button>)}
                   {!selectedMachine.agents.length && <p>{t('Add an agent after this machine reports at least one runtime.')}</p>}
                 </div></section>

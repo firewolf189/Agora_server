@@ -462,6 +462,8 @@ const zhCN = {
   Stopping: '正在停止',
   'Unknown state': '状态未知',
   Working: '工作中',
+  Idle: '空闲',
+  Disconnected: '掉线',
   Holding: '暂缓',
   'Awaiting receipt': '待回执',
   'Parked by a control-plane hold, waiting to retry; not counted as working': '被控制面暂缓、等待重试；不计入工作中',

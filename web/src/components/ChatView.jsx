@@ -14,7 +14,7 @@ import Avatar from './Avatar.jsx'
 import AvatarPicker from './AvatarPicker.jsx'
 import ShareDialog from './ShareDialog.jsx'
 import { agentAvatarSrc, channelAvatarSrc, CHANNEL_AVATAR_PRESETS, DEFAULT_AGENT_AVATAR_URL } from '../avatars.js'
-import { agentDisplayName, agentPresence } from '../presence.js'
+import { activityAgentFor, activityPresence, agentDisplayName } from '../presence.js'
 import { runtimeLabel } from '../runtimes.js'
 import { useI18n } from '../i18n.jsx'
 import { useIsMobile } from '../hooks/useIsMobile.js'
@@ -221,7 +221,7 @@ function SidebarMenu({ menu, onClose, onDelete, t }) {
 export default function ChatView({
   channels,
   agents,
-  boardAgents = [],
+  boardAgents = null,
   boardNowMs = null,
   computers,
   currentUser,
@@ -425,6 +425,7 @@ export default function ChatView({
     .map((agent) => ({
       agent,
       channel: directChannels.find((channel) => channel.peer?.id === agent.id) || null,
+      presence: activityPresence(activityAgentFor(boardAgents, agent.id)),
     }))
     .filter(({ agent }) => !hiddenDms[agent.id])
   const detailAgent = agents.find((agent) => agent.id === agentDetailId) || null
@@ -434,7 +435,7 @@ export default function ChatView({
   const peerAgent = selected?.kind === 'dm'
     ? agents.find((agent) => agent.id === selected.peer?.id)
     : null
-  const peerPresence = peerAgent ? agentPresence(peerAgent) : null
+  const peerPresence = activityPresence(activityAgentFor(boardAgents, selected?.peer?.id))
 
   function changeContextPanel(update) {
     panelRequest.current += 1
@@ -664,7 +665,7 @@ export default function ChatView({
     ? agentDisplayName(peerAgent) || selected.name
     : selected?.name || t('Agora chat')
   const subtitle = selected?.kind === 'dm'
-    ? `${runtimeLabel(peerAgent?.runtime) || 'Agent'} · ${peerAgent?.model || t('Default model')} · ${peerAgent?.computerName || t('Local computer')} · ${t(peerPresence?.label || 'Offline')}`
+    ? `${runtimeLabel(peerAgent?.runtime) || 'Agent'} · ${peerAgent?.model || t('Default model')} · ${peerAgent?.computerName || t('Local computer')} · ${t(peerPresence.label)}`
     : [selected?.description || t('Humans and agents, one conversation'),
       selected?.memberCount != null ? t('Members {count}', { count: selected.memberCount }) : null]
       .filter(Boolean).join(' · ')
@@ -697,21 +698,19 @@ export default function ChatView({
           title={t('Direct messages')} count={directEntries.length}
           action={{ label: t('Add agent'), onClick: onCreateAgent }}>
           <nav className="channel-nav direct-nav" aria-label={t('Direct messages')}>
-            {directEntries.map(({ agent, channel }) => {
-              const presence = agentPresence(agent)
-              return (
+            {directEntries.map(({ agent, channel, presence }) => (
                 <button key={agent.id} className={`channel-item ${selectedChannelId === channel?.id ? 'selected' : ''}`}
                   onClick={() => channel ? selectChannel(channel.id) : onOpenDm(agent.id)}
                   onContextMenu={(event) => channel?.deletable && openSidebarMenu(event, { kind: 'dm', channel, agent })}>
-                  <span className={`status-dot ${presence.tone}`}></span>
+                  <span className={`status-dot ${presence.tone}`} aria-hidden="true" />
                   <Avatar as="span" className="avatar" src={agentAvatarSrc(agent)} name={agentDisplayName(agent)} />
                   <span>{agentDisplayName(agent)}</span>
+                  <span className={`agent-state dm-agent-state ${presence.tone}`}>{t(presence.label)}</span>
                   {channel && unreadByChannel[channel.id] > 0 && <span className="channel-unread" title={t('{count} unread', { count: unreadByChannel[channel.id] })}>
                     {unreadByChannel[channel.id] > 99 ? '99+' : unreadByChannel[channel.id]}
                   </span>}
                 </button>
-              )
-            })}
+            ))}
             {!directEntries.length && <p className="empty-nav">{t('Add an agent to start a direct message.')}</p>}
           </nav>
         </SidebarSection>
@@ -830,7 +829,7 @@ export default function ChatView({
         confirmLabel={t('Delete')} busy={deleteBusy} error={deleteError}
         onCancel={() => { setDeleteTarget(null); setDeleteError('') }} onConfirm={confirmDelete} />}
       {agentDetailId && <AgentDetailDialog agent={detailAgent} computers={computers}
-              boardAgent={boardAgents.find((item) => item.id === agentDetailId)} boardNowMs={boardNowMs}
+        boardAgent={activityAgentFor(boardAgents, agentDetailId)} boardNowMs={boardNowMs}
         isDefault={selected?.defaultAgentId === agentDetailId} busy={detailBusy}
         onClose={() => setAgentDetailId(null)}
         onOpenDm={(id) => { setAgentDetailId(null); onOpenDm(id) }}

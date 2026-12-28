@@ -1,17 +1,16 @@
-import { agentDisplayName, agentPresence } from '../presence.js'
+import { activityPresence, agentDisplayName } from '../presence.js'
 import { runtimeLabel } from '../runtimes.js'
 import { activitySubtitle, ageOf, compactDuration } from '../activityFormat.js'
 import Avatar from './Avatar.jsx'
 import { agentAvatarSrc } from '../avatars.js'
 
 // 右侧面板与群聊头像弹窗共用的 Agent 详情卡。
-// 徽章只展示连接态（presence）；活动块读与顶部条同一份账本（board agent），
-// 复用 activitySubtitle，保证详情卡/顶部条 chip/抽屉三个出口口径一致。
-export default function AgentDetails({ agent, boardAgent = null, nowMs = null, computers = [], onOpenDm, onMention, onRemove, busy, isDefault = false, t }) {
+// 徽章与活动详情读取活动面板的同一条 Agent 记录。
+export default function AgentDetails({ agent, boardAgent, nowMs = null, computers = [], onOpenDm, onMention, onRemove, busy, isDefault = false, t }) {
   if (!agent) return <div className="empty-state">{t('Agent not found.')}</div>
-  const presence = agentPresence(agent)
+  const presence = activityPresence(boardAgent)
   const computer = computers.find((item) => item.id === agent.computerId)
-  const online = !presence.offline
+  const online = Boolean(boardAgent?.running)
   const activityTone = !online ? presence.tone
     : boardAgent?.working ? 'thinking'
       : (boardAgent?.holding || boardAgent?.owesReceipt) ? 'held'

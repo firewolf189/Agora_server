@@ -67,6 +67,24 @@ describe('mobile chat navigation', () => {
     expect(props.onMobileChatOpen).toHaveBeenCalledWith(true)
   })
 
+  it('shows the activity board states on mobile DMs without adding badges to groups', async () => {
+      stubMatchMedia(true)
+      localStorage.setItem('agora-language', 'zh-CN')
+      const agents = [coder, { ...coder, id: 'planner', name: 'planner', displayName: 'Planner' },
+        { ...coder, id: 'reviewer', name: 'reviewer', displayName: 'Reviewer' }]
+      renderChatView({ agents, boardAgents: [
+        { id: coder.id, running: true, working: true },
+        { id: 'planner', running: true, working: false },
+      ] })
+      expect(screen.getByRole('button', { name: /Coder.*工作中/ })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Planner.*空闲/ })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Reviewer.*掉线/ })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /^ALL/ })).not.toHaveTextContent(/工作中|空闲|掉线/)
+      await userEvent.setup().click(screen.getByRole('button', { name: '私信' }))
+      expect(screen.queryByRole('button', { name: /^ALL/ })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Coder.*工作中/ })).toBeInTheDocument()
+  })
+
   it('shows a back button on the mobile chat page that returns to the list', async () => {
     stubMatchMedia(true)
     const user = userEvent.setup()

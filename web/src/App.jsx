@@ -554,7 +554,7 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
       {error && <div className="app-error error-banner" role="alert">{error}<button onClick={() => setError('')} aria-label={t('Dismiss error')}>×</button></div>}
       <div className="app-content">
         {loading ? <div className="empty-state"><strong>{t('Loading workspace…')}</strong></div> : activeView === 'chat' ? (
-          <ChatView channels={channels} agents={agents} boardAgents={activity.agents} boardNowMs={activity.nowMs} computers={computers} currentUser={currentUser}
+          <ChatView channels={channels} agents={agents} boardAgents={activity.board.generatedAt ? activity.agents : null} boardNowMs={activity.nowMs} computers={computers} currentUser={currentUser}
             taskJump={taskJump} onTaskJumpConsumed={() => setTaskJump(null)}
             onBackToTaskCenter={() => setActiveView('tasks')}
             selectedChannelId={selectedChannelId} onSelectChannel={setSelectedChannelId}
@@ -585,7 +585,7 @@ function Workspace({ currentUser, freshSignup, onLogout }) {
               onSkip={() => setActiveView('chat')} />
           </Suspense>
         ) : activeView === 'agents' ? (
-          <AgentsView agents={agents} computers={computers} onOpenDm={openDm} boardAgents={activity.agents}
+          <AgentsView agents={agents} computers={computers} onOpenDm={openDm} boardAgents={activity.board.generatedAt ? activity.agents : null}
             autoOpenCreate={pendingCreate === 'agent'} onCreateConsumed={consumePendingCreate}
             mobileHeader={resourceHeader} onViewMachines={() => setActiveView('machines')}
             onRefresh={refreshWorkspace} onServerEvent={handleServerEvent} />

@@ -1241,9 +1241,10 @@ body.resizing-panel iframe {
   white-space: nowrap;
 }
 
-/* DM 行：状态点 + 头像 + 名字 + 计数四列。 */
+/* DM 行：状态点、头像、名字、状态和未读数。 */
 .direct-nav .channel-item {
-  grid-template-columns: 10px 22px minmax(0, 1fr) auto;
+  grid-template-columns: 10px 22px minmax(0, 1fr) auto auto;
+  column-gap: 4px;
 }
 
 .direct-nav .channel-item .avatar {
@@ -2608,6 +2609,13 @@ button.avatar {
   font-size: 8px;
   font-weight: 700;
   text-transform: uppercase;
+}
+
+.dm-agent-state {
+  font-size: 11px;
+  line-height: 16px;
+  text-transform: none;
+  white-space: nowrap;
 }
 
 .agent-state.active {

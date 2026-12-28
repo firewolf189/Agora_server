@@ -8,7 +8,7 @@ import Avatar from './Avatar.jsx'
 import { api } from '../api.js'
 import { useConversation } from '../hooks/useConversation.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
-import { agentDisplayName, agentPresence } from '../presence.js'
+import { activityAgentFor, agentDisplayName, agentPresence } from '../presence.js'
 import { agentAvatarSrc } from '../avatars.js'
 import { runtimeLabel } from '../runtimes.js'
 import { useI18n } from '../i18n.jsx'
@@ -17,7 +17,7 @@ export default function ContextPanel({
   panel,
   channels,
   agents,
-  boardAgents = [],
+  boardAgents = null,
   boardNowMs = null,
   channelAgents,
   channelHumans = [],
@@ -320,7 +320,7 @@ export default function ContextPanel({
           </div> : <p className="empty-nav">{t('No agents available to add.')}</p>}
         </section>) : memberAgent ? <>
           <AgentDetails agent={memberAgent} computers={computers} t={t} nowMs={boardNowMs}
-            boardAgent={boardAgents.find((item) => item.id === memberAgent.id)} isDefault={managedChannel?.defaultAgentId === memberAgent.id}
+            boardAgent={activityAgentFor(boardAgents, memberAgent.id)} isDefault={managedChannel?.defaultAgentId === memberAgent.id}
             onOpenDm={onOpenDm} onMention={onMention && ((agent) => { onMention(agent); onClose() })} busy={Boolean(membershipBusy)}
             onRemove={canRemoveAgent ? () => setConfirmRemove(memberAgent.id) : undefined} />
           {canRemoveAgent && confirmRemove === memberAgent.id && <div className="human-remove-confirm mobile-member-actions">
@@ -425,7 +425,7 @@ export default function ContextPanel({
           <div className="agent-list">
             {/* 移除门控：创建者可移出自己的 Agent；群主可治理群内任何 Agent（服务端同口径）。 */}
             {channelAgents.map((agent) => <AgentDetails key={agent.id} agent={agent} computers={computers} t={t}
-              boardAgent={boardAgents.find((item) => item.id === agent.id)} nowMs={boardNowMs}
+              boardAgent={activityAgentFor(boardAgents, agent.id)} nowMs={boardNowMs}
               isDefault={managedChannel?.defaultAgentId === agent.id}
               onOpenDm={onOpenDm} onMention={onMention} busy={Boolean(membershipBusy)}
               onRemove={managedChannel?.system || (agent.creatorId !== currentUser?.id && !isOwner) ? undefined : () => updateMembership(agent.id, false)} />)}
@@ -435,7 +435,7 @@ export default function ContextPanel({
       )}
       {panel.type === 'agent' && <div className="context-scroll">
         <AgentDetails agent={selectedAgent} computers={computers} onOpenDm={onOpenDm} t={t}
-          boardAgent={boardAgents.find((item) => item.id === selectedAgent?.id)} nowMs={boardNowMs} />
+          boardAgent={activityAgentFor(boardAgents, selectedAgent?.id)} nowMs={boardNowMs} />
         <div className="protocol-note"><strong>{t('Delivery states')}</strong><p>{t('Queued means the daemon is offline. Accepted is a daemon ACK, not proof that the agent has read the message.')}</p></div>
       </div>}
       {inviteOpen && managedChannel && (
